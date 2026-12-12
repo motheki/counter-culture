@@ -1,8 +1,0 @@
-allowBuilds:
-  esbuild: true
-  workerd: true
-overrides:
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
-permissions:
-  "@ui-sdk/core":
-    skills: false

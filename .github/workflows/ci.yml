@@ -21,19 +21,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # The version `packageManager` names in package.json. pnpm installs the
-      # Node.js the scripts run on.
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v6
+      # The version `packageManager` names in package.json.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      # `cf` and `vp` run on Node.js, at the version Cloudflare's build uses.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
 
       - name: Check
-        run: pnpm run check
+        run: bun run check
 
       # The address is never contacted: no page is rendered from data at build time.
       - name: Build
-        run: pnpm run build
+        run: bun run build
         env:
           NEXT_PUBLIC_CONVEX_URL: https://synthetic-offline.invalid

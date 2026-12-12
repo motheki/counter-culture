@@ -13,8 +13,7 @@ const tracked = listed.stdout.split("\0").filter(Boolean);
 // A lockfile holds package names and checksums, and nothing anyone wrote.
 const text = tracked.filter(
   (path) =>
-    !/\.(?:png|webp|ico|jpe?g|gif|woff2?)$/.test(path) &&
-    !/(?:^|\/)(?:[^/]+\.lock|pnpm-lock\.yaml)$/.test(path),
+    !/\.(?:png|webp|ico|jpe?g|gif|woff2?)$/.test(path) && !/(?:^|\/)[^/]+\.lock$/.test(path),
 );
 const read = (path: string) => readFileSync(`${root}${path}`, "utf8");
 const synthetic = (name: string) => /^synthetic(?:-|$)/i.test(name);

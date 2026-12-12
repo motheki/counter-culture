@@ -14,7 +14,7 @@ export default defineConfig({
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   },
   webServer: {
-    command: "pnpm run build && pnpm exec vp preview --host 127.0.0.1 --port 3127",
+    command: "bun run build && bunx vp preview --host 127.0.0.1 --port 3127",
     url: "http://127.0.0.1:3127",
     reuseExistingServer: false,
     timeout: 180000,
