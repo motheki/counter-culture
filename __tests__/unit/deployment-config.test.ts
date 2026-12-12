@@ -11,18 +11,25 @@ test("the Cloudflare CLI builds, serves and deploys the site, and nothing deploy
   expect(scripts.dev).toBe("cf dev");
   expect(scripts.build).toBe("cf build");
   expect(scripts.deploy).toBe("cf deploy");
+  expect(scripts.previews).toBe("cf previews deploy");
   expect(Object.values<string>(scripts).filter((script) => /convex deploy/.test(script))).toEqual(
     [],
   );
 });
 
-test("pnpm installs the dependencies, from the one lockfile", () => {
+test("Bun installs the dependencies, from the one lockfile", () => {
   // Cloudflare's build picks the package manager by the lockfile it finds,
-  // and the pnpm version by this field.
-  expect(JSON.parse(read("package.json")).packageManager).toMatch(/^pnpm@\d+\.\d+\.\d+$/);
-  expect(existsSync(path("pnpm-lock.yaml"))).toBe(true);
-  for (const other of ["bun.lock", "bun.lockb", "package-lock.json", "yarn.lock"])
+  // and the Bun version by this field.
+  expect(JSON.parse(read("package.json")).packageManager).toMatch(/^bun@\d+\.\d+\.\d+$/);
+  expect(existsSync(path("bun.lock"))).toBe(true);
+  for (const other of ["bun.lockb", "pnpm-lock.yaml", "package-lock.json", "yarn.lock"])
     expect(existsSync(path(other))).toBe(false);
+});
+
+test("the build runs `cf` on a pinned Node.js", () => {
+  // `cf` does not load `cloudflare.config.ts` when Bun is the runtime. Cloudflare's
+  // build and CI both install the Node.js this file names.
+  expect(read(".node-version").trim()).toMatch(/^\d+\.\d+\.\d+$/);
 });
 
 test("one Worker config describes the deployment", () => {

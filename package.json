@@ -9,7 +9,7 @@
     "deploy": "cf deploy",
     "previews": "cf previews deploy",
     "typegen": "vinext typegen && cf workers types",
-    "check": "pnpm run typegen && vp check && vp test",
+    "check": "bun run typegen && vp check && vp test",
     "format": "vp fmt",
     "test": "vp test",
     "test:unit": "vp test --project unit",
@@ -49,7 +49,7 @@
     "vinext": "^1.4.8"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.0-rc.0",
+    "@cloudflare/vite-plugin": "^2.0.3",
     "@playwright/test": "^1.65.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -69,15 +69,11 @@
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
     "vite-plus": "1.9.0"
   },
-  "devEngines": {
-    "runtime": {
-      "name": "node",
-      "version": "24.24.0",
-      "onFail": "download"
-    }
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0"
   },
   "engines": {
     "node": ">=24.22.0"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "bun@1.4.5"
 }

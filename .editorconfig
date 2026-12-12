@@ -1,4 +1,4 @@
-# Keeps an editor that reads EditorConfig at the width `pnpm run format` (oxfmt)
+# Keeps an editor that reads EditorConfig at the width `bun run format` (oxfmt)
 # formats to, so a save in an editor does not reflow the file.
 root = true
 

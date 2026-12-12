@@ -23,7 +23,7 @@ test("the README is the only Markdown file, and stays short", () => {
 });
 
 test("every script the README names is in package.json", () => {
-  const named = [...readme.matchAll(/\bpnpm run ([a-z][\w:-]*)/g)].map((match) => match[1]);
+  const named = [...readme.matchAll(/\bbun run ([a-z][\w:-]*)/g)].map((match) => match[1]);
   expect(named.filter((name) => !(name in scripts))).toEqual([]);
 });
 

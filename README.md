@@ -4,16 +4,16 @@ An NFL and college football statistics explorer built with React and Convex, ser
 
 ## Development
 
-Use pnpm: it installs the Node.js `package.json` pins, `cf` and `vp` (Vite+, which also runs the tests).
+Use Bun, and the Node.js in `.node-version`: `cf` and `vp` (Vite+, which also runs the tests) run on it.
 
 ```sh
-pnpm install
-pnpm run dev         # cf dev: the site in the Workers runtime
-pnpm run build       # cf build: the Worker and its static files
-pnpm exec vp preview # serve that build locally
-pnpm run format      # vp fmt, at 100 columns
-pnpm run check       # formatting, lint, types and the offline test suites
-pnpm run deploy      # cf deploy by hand
+bun install
+bun run dev          # cf dev: the site in the Workers runtime
+bun run build        # cf build: the Worker and its static files
+bunx vp preview      # serve that build locally
+bun run format       # vp fmt, at 100 columns
+bun run check        # formatting, lint, types and the offline test suites
+bun run deploy       # cf deploy by hand
 ```
 
 A push to `master` builds and deploys to counter-culture.cc. `cloudflare.config.ts` is the whole deployment, and no tracked file holds a setting. Cached data lives in the Worker's memory. `CRON_SECRET` is a Worker secret (`.dev.vars` locally). The backend address, `NEXT_PUBLIC_CONVEX_URL`, is compiled in: a build variable on Cloudflare; by hand the shell's value wins, then `.env.production.local`, then `.env.local`.
