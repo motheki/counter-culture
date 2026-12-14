@@ -8,7 +8,12 @@ export const SOURCE_VERSION = 5;
 // Retained at 2 for stored legacy bootstrap-certificate schema compatibility.
 export const REFRESH_WRITER_PROTOCOL = 2;
 export const SOURCE_BASE = "https://github.com/nflverse/nflverse-data/releases/download/";
+/** Most bytes of one source file a refresh holds at once or reads by range. */
 export const SOURCE_FILE_BYTES = 80 * 1024 ** 2;
+/** Largest release file a revision may name. A file is read by column range,
+ * so its size bounds nothing a refresh holds, and it says little about the
+ * data: metadata a writer attached has made a 4 MB file 69 MB overnight. */
+export const SOURCE_ASSET_BYTES = 1024 ** 3;
 // Fixed, conservative accounting for bounded checkpoint/ledger/control writes.
 export const CHECKPOINT_STORAGE_BYTES = 64_000;
 export const CHECKPOINT_WRITE_BYTES = 256_000;
@@ -94,7 +99,7 @@ export function validateSourceRevision(source: SourceRevision) {
         ) ||
         !Number.isSafeInteger(a.size) ||
         a.size < 12 ||
-        a.size > SOURCE_FILE_BYTES,
+        a.size > SOURCE_ASSET_BYTES,
     )
   )
     throw new Error("INVALID_SOURCE_REVISION");

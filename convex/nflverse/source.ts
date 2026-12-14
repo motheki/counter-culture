@@ -9,7 +9,9 @@ import { sdv, withSdv } from "../sdv/client";
 import { espnRevision, fillFranchiseEra, overlayCurrentSeason } from "../sdv/espn";
 import { compactName } from "../../src/lib/convex-model";
 import { inFranchiseEra } from "../../src/lib/football/franchises";
+import { dataFooter } from "./parquet_footer";
 import {
+  SOURCE_ASSET_BYTES as ASSET_BYTES,
   SOURCE_BASE as BASE,
   SOURCE_FILE_BYTES as FILE_BYTES,
   SOURCE_VERSION,
@@ -21,6 +23,10 @@ import {
   type SourceRevision,
 } from "./source_revision";
 const DECODED_BYTES = 96 * 1024 * 1024;
+/** Most footer bytes read from one file: its schema and row-group index. */
+const METADATA_BYTES = 4 * 1024 * 1024;
+/** "PAR1", little-endian. */
+const PARQUET_MAGIC = 0x31524150;
 const MAX_ROWS = 120_000;
 const bio = [
   "gsis_id",
@@ -291,7 +297,7 @@ export async function probeSeason(
       } else {
         if (response.status !== 200) throw new Error(`SOURCE_HTTP_${response.status}`);
         const size = Number(response.headers.get("content-length"));
-        if (!Number.isSafeInteger(size) || size < 12 || size > FILE_BYTES)
+        if (!Number.isSafeInteger(size) || size < 12 || size > ASSET_BYTES)
           throw new Error("INVALID_SOURCE_SIZE");
         revision.assets.push({ url, resource, etag, size });
       }
@@ -425,7 +431,7 @@ export async function rangeSource(
     !match ||
     !Number.isSafeInteger(size) ||
     size < 12 ||
-    size > FILE_BYTES ||
+    size > ASSET_BYTES ||
     Number(match[1]) !== 0 ||
     Number(match[2]) !== 3 ||
     !etag ||
@@ -479,14 +485,22 @@ export async function decodeAsset(
   asset: Asset,
   season: number,
 ): Promise<SourceRow[]> {
-  if (file.byteLength < 12 || file.byteLength > FILE_BYTES) throw new Error("INVALID_SOURCE_SIZE");
-  const footer = await file.slice(file.byteLength - 8, file.byteLength);
-  const footerBytes = new DataView(footer).getUint32(0, true);
-  if (footerBytes > 4 * 1024 * 1024 || footerBytes > file.byteLength - 8)
-    throw new Error("SOURCE_METADATA_TOO_LARGE");
-  const metadata = parquetMetadata(
-    await file.slice(file.byteLength - footerBytes - 8, file.byteLength),
-  );
+  if (file.byteLength < 12 || file.byteLength > ASSET_BYTES) throw new Error("INVALID_SOURCE_SIZE");
+  const tail = new DataView(await file.slice(file.byteLength - 8, file.byteLength));
+  const footerBytes = tail.getUint32(0, true);
+  if (footerBytes > file.byteLength - 8) throw new Error("SOURCE_METADATA_TOO_LARGE");
+  const footerStart = file.byteLength - footerBytes - 8;
+  let footer: ArrayBuffer;
+  if (footerBytes <= METADATA_BYTES) footer = await file.slice(footerStart, file.byteLength);
+  else {
+    // Only attached key-value metadata makes a footer this large. The fields
+    // that describe the data come first; nothing past them is downloaded.
+    if (tail.getUint32(4, true) !== PARQUET_MAGIC) throw new Error("INVALID_SOURCE_FILE");
+    footer = dataFooter(
+      new Uint8Array(await file.slice(footerStart, footerStart + METADATA_BYTES)),
+    );
+  }
+  const metadata = parquetMetadata(footer);
   if (
     metadata.num_rows < 0n ||
     metadata.num_rows > BigInt(MAX_ROWS) ||
