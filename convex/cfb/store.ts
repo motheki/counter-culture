@@ -17,6 +17,7 @@ import {
   leaderCategory,
   overview,
   player,
+  scoreDay,
   seasonSource,
   team,
 } from "./schema";
@@ -348,12 +349,14 @@ export const source = internalQuery({
 });
 
 /** Record what the active generation was built from. A null source forgets it,
- * so the next check downloads. No-op once the season has moved on. */
+ * so the next check downloads. `scores` replaces what the scoreboard was last
+ * seen to say; omitted, that is kept. No-op once the season has moved on. */
 export const recordSource = internalMutation({
   args: {
     season: v.number(),
     generation: v.id("cfbGenerations"),
     source: v.union(seasonSource.omit("generation"), v.null()),
+    scores: v.optional(v.array(scoreDay)),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -364,8 +367,22 @@ export const recordSource = internalMutation({
     if (!current || current.active !== args.generation) return null;
     await ctx.db.patch("cfbSeasons", current._id, {
       source: args.source ? { ...args.source, generation: args.generation } : undefined,
+      ...(args.scores ? { scores: args.scores } : {}),
     });
     return null;
+  },
+});
+
+/** What the scoreboard said of each day when the season was last refreshed. */
+export const scores = internalQuery({
+  args: { season: v.number() },
+  returns: v.array(scoreDay),
+  handler: async (ctx, { season }) => {
+    const current = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", season))
+      .unique();
+    return current?.scores ?? [];
   },
 });
 

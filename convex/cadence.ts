@@ -9,9 +9,17 @@
  * - College football: daily in season, weekly out of season.
  * - Recruiting: daily around the signing periods, twice a week otherwise.
  *
+ * Results do not wait on any of that. Through a game night both leagues are
+ * asked for final scores every three hours (`GAME_NIGHT_HOURS`), whatever the
+ * stored schedule says, so a game that ends on one is published within about
+ * three hours of its final whistle and six of its kickoff. The NFL's game
+ * nights are Thursday, Saturday, Sunday and Monday; college football is played
+ * on every night of the week between August and January, and a night without a
+ * game costs it one scoreboard read.
+ *
  * The policy functions are pure; `tick` only reads the clock and the stored
  * schedule. */
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, type QueryCtx } from "./_generated/server";
 import { defaultRetention } from "./compact";
@@ -31,6 +39,22 @@ export const NFL_QUIET_HOURS = [3, 9, 15, 21];
 export const NFL_OFFSEASON_HOUR = 9;
 /** UTC hour of the college football and recruiting checks. */
 export const COLLEGE_HOUR = 11;
+/** UTC hours of the results checks of one game night: early afternoon Eastern
+ * on the day itself through the small hours after it, three hours apart. A
+ * kickoff at noon Eastern ends before the 21:00 check and a late West Coast
+ * one before the 09:00 check, in winter and in summer time. */
+export const GAME_NIGHT_HOURS = [18, 21, 0, 3, 6, 9];
+/** The NFL's game nights, as `getUTCDay` numbers the day they start on:
+ * Thursday, Saturday, Sunday and Monday. */
+export const NFL_GAME_DAYS = [4, 6, 0, 1];
+
+/** The weekday a game night began on when `now` is one of its results checks,
+ * else null. The hours after midnight UTC belong to the night before. */
+export function gameNight(now: Date): number | null {
+  const hour = now.getUTCHours();
+  if (!GAME_NIGHT_HOURS.includes(hour)) return null;
+  return (now.getUTCDay() + (hour < 12 ? 6 : 0)) % 7;
+}
 
 export type SlateGame = { date: string; final: boolean };
 
@@ -63,6 +87,10 @@ export async function nflDue(
   const hour = now.getUTCHours();
   if (!nflInSeason(now)) return hour === NFL_OFFSEASON_HOUR;
   if (NFL_QUIET_HOURS.includes(hour)) return true;
+  // A floor under the schedule-driven check below: results of a game night are
+  // asked for even when the stored schedule is wrong about when games are played.
+  const night = gameNight(now);
+  if (night !== null && NFL_GAME_DAYS.includes(night)) return true;
   const games = await slate();
   return games === null || nflLive(games, now.getTime());
 }
@@ -73,6 +101,13 @@ export function cfbDue(now: Date): boolean {
   if (now.getUTCHours() !== COLLEGE_HOUR) return false;
   const month = now.getUTCMonth();
   return month >= 7 || month === 0 || now.getUTCDay() === 1;
+}
+
+/** Every night of the season, August through the January title game: college
+ * games are played on all seven, and bowls on any day of the week. */
+export function cfbScoresDue(now: Date): boolean {
+  const month = now.getUTCMonth();
+  return gameNight(now) !== null && (month >= 7 || month === 0);
 }
 
 /** Daily through the early signing period (December) and the weeks around
@@ -102,7 +137,12 @@ async function nflSlate(ctx: QueryCtx, now: Date): Promise<SlateGame[] | null> {
   }
 }
 
-export const job = v.union(v.literal("nfl"), v.literal("cfb"), v.literal("recruiting"));
+export const job = v.union(
+  v.literal("nfl"),
+  v.literal("cfb"),
+  v.literal("cfbScores"),
+  v.literal("recruiting"),
+);
 
 /** Schedule the upstream checks that are due this hour. Returns what it queued. */
 export const tick = internalMutation({
@@ -110,16 +150,22 @@ export const tick = internalMutation({
   returns: v.array(job),
   handler: async (ctx) => {
     const now = new Date();
-    const due: ("nfl" | "cfb" | "recruiting")[] = [];
+    const due: Infer<typeof job>[] = [];
     // The NFL check is inert without an explicit policy; do not start it at all.
     if (process.env.NFLVERSE_DAILY_POLICY && (await nflDue(now, () => nflSlate(ctx, now)))) {
       await ctx.scheduler.runAfter(0, internal.nflverse.refresh.daily, {});
       due.push("nfl");
     }
     // Inert until an operator has imported a college season.
-    if (cfbDue(now) && (await ctx.db.query("cfbSeasons").first()) !== null) {
-      await ctx.scheduler.runAfter(0, internal.cfb.ingest.daily, {});
-      due.push("cfb");
+    const college = cfbDue(now) || cfbScoresDue(now);
+    if (college && (await ctx.db.query("cfbSeasons").first()) !== null) {
+      if (cfbDue(now)) {
+        await ctx.scheduler.runAfter(0, internal.cfb.ingest.daily, {});
+        due.push("cfb");
+      } else {
+        await ctx.scheduler.runAfter(0, internal.cfb.ingest.scores, {});
+        due.push("cfbScores");
+      }
     }
     if (recruitingDue(now)) {
       await ctx.scheduler.runAfter(0, internal.cfb.recruiting.daily, {});

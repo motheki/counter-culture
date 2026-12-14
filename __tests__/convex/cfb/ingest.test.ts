@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { sourceRecord } from "../../../convex/sdv/client";
-import { SEASON_ASSETS, sourceOf } from "../../../convex/cfb/ingest";
+import { freshFinals, scoreDigests, SEASON_ASSETS, sourceOf } from "../../../convex/cfb/ingest";
+import type { FinalScore } from "../../../convex/cfb/scoreboard";
 import { MODEL_VERSION } from "../../../convex/cfb/model";
 
 const record = (files = SEASON_ASSETS) => {
@@ -41,4 +42,33 @@ test("an acquisition that cannot be compared later yields no source", () => {
   // summary answered, tomorrow's check must download and ask again.
   expect(sourceOf(record(), null, 1)).toBeNull();
   expect(sourceOf(record(), null, 0)).not.toBeNull();
+});
+
+test("a scores check refreshes for a final the last refresh did not see, and only then", () => {
+  const final: FinalScore = {
+    gameId: "401",
+    homeId: "61",
+    awayId: "59",
+    homePoints: 31,
+    awayPoints: 17,
+  };
+  const night = new Map([
+    ["20261212", [final]],
+    ["20261211", []],
+  ]);
+  const seen = scoreDigests(night);
+  expect(seen.map((entry) => entry.day)).toEqual(["20261212", "20261211"]);
+  expect(seen[0].digest).toMatch(/^[a-f0-9]{64}$/);
+  expect(freshFinals(night, seen)).toBe(false);
+  // Nothing was ever recorded: the first final is new, an empty night is not.
+  expect(freshFinals(night, [])).toBe(true);
+  expect(freshFinals(new Map([["20261213", []]]), [])).toBe(false);
+  // Another game ended, or a score was corrected.
+  const later = new Map(night).set("20261212", [final, { ...final, gameId: "402" }]);
+  expect(freshFinals(later, seen)).toBe(true);
+  const corrected = new Map(night).set("20261212", [{ ...final, awayPoints: 20 }]);
+  expect(freshFinals(corrected, seen)).toBe(true);
+  // A day that left the recorded window with results it already published.
+  expect(freshFinals(night, seen.slice(0, 1))).toBe(false);
+  expect(freshFinals(night, seen.slice(1))).toBe(true);
 });

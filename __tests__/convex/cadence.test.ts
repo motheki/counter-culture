@@ -5,7 +5,10 @@ import schema from "../../convex/schema";
 import { internal } from "../../convex/_generated/api";
 import {
   cfbDue,
+  cfbScoresDue,
   COLLEGE_HOUR,
+  GAME_NIGHT_HOURS,
+  gameNight,
   LIVE_WINDOW_MS,
   nflDue,
   nflInSeason,
@@ -85,11 +88,49 @@ describe("NFL cadence", () => {
       { date: "2026-11-29T18:00:00Z", final: false },
       { date: "2026-11-30T01:20:00Z", final: false },
     ];
-    expect(await hours("2026-11-29", sunday)).toEqual([3, 9, 15, 18, 19, 20, 21, 22, 23]);
-    expect(await hours("2026-11-30", sunday)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 21]);
-    // Once both finals are stored the day is quiet again.
+    // 00:00 and 06:00 close Saturday's game night, whatever the schedule holds.
+    expect(await hours("2026-11-29", sunday)).toEqual([0, 3, 6, 9, 15, 18, 19, 20, 21, 22, 23]);
+    expect(await hours("2026-11-30", sunday)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 18, 21]);
+    // Once both finals are stored only the fixed checks are left.
     const stored = sunday.map((game) => ({ ...game, final: true }));
-    expect(await hours("2026-11-29", stored)).toEqual(NFL_QUIET_HOURS);
+    expect(await hours("2026-11-29", stored)).toEqual([0, 3, 6, 9, 15, 18, 21]);
+  });
+
+  test("a game night is the day it starts on and the small hours after it", () => {
+    // 2026-12-13 is a Sunday.
+    expect(gameNight(at("2026-12-13T18:50:00Z"))).toBe(0);
+    expect(gameNight(at("2026-12-13T21:50:00Z"))).toBe(0);
+    for (const hour of ["00", "03", "06", "09"])
+      expect(gameNight(at(`2026-12-14T${hour}:50:00Z`))).toBe(0);
+    expect(gameNight(at("2026-12-14T18:50:00Z"))).toBe(1);
+    // The night of a Saturday ends on Sunday morning.
+    expect(gameNight(at("2026-12-13T06:50:00Z"))).toBe(6);
+    for (const hour of [1, 2, 4, 5, 7, 8, 10, 11, 12, 15, 17, 19, 20, 22, 23])
+      expect(gameNight(at(`2026-12-13T${String(hour).padStart(2, "0")}:50:00Z`))).toBeNull();
+  });
+
+  test("Thursday, Saturday, Sunday and Monday nights are checked whatever the schedule says", async () => {
+    // The stored schedule knows of no game at all: 6–12 December 2026, Sunday first.
+    const week = await Promise.all(
+      [6, 7, 8, 9, 10, 11, 12].map((date) => hours(`2026-12-${String(date).padStart(2, "0")}`)),
+    );
+    const night = [0, 3, 6, 9, 15, 18, 21];
+    expect(week).toEqual([
+      night, // Sunday: the end of Saturday's night, then its own
+      night, // Monday
+      [0, 3, 6, 9, 15, 21], // Tuesday: the end of Monday's night
+      NFL_QUIET_HOURS, // Wednesday
+      [3, 9, 15, 18, 21], // Thursday
+      [0, 3, 6, 9, 15, 21], // Friday: the end of Thursday's night
+      [3, 9, 15, 18, 21], // Saturday
+    ]);
+    // The fixed checks never read the schedule.
+    for (const hour of GAME_NIGHT_HOURS)
+      expect(await nflDue(at(`2026-12-13T${String(hour).padStart(2, "0")}:50:00Z`), never)).toBe(
+        true,
+      );
+    // Out of season the floor does not apply.
+    expect(await nflDue(at("2026-05-10T21:50:00Z"), never)).toBe(false);
   });
 
   test("an unknown schedule keeps the hourly check", async () => {
@@ -109,6 +150,19 @@ describe("college cadence", () => {
     expect(dueDays(cfbDue, "2026-08", 31)).toHaveLength(31);
     expect(cfbDue(at("2026-10-10T10:50:00Z"))).toBe(false);
     expect(cfbDue(at("2026-10-10T12:50:00Z"))).toBe(false);
+  });
+
+  test("results are asked for every three hours through every night of the season", () => {
+    const due = (day: string) =>
+      Array.from({ length: 24 }, (_, hour) => hour).filter((hour) =>
+        cfbScoresDue(at(`${day}T${String(hour).padStart(2, "0")}:50:00Z`)),
+      );
+    // A Saturday, a Wednesday of bowl season and the January title game.
+    for (const day of ["2026-10-10", "2026-12-23", "2027-01-18", "2026-08-29"])
+      expect(due(day)).toEqual([0, 3, 6, 9, 18, 21]);
+    // Never at the hour of the full check, and not out of season.
+    expect(cfbScoresDue(at(`2026-10-10T${COLLEGE_HOUR}:50:00Z`))).toBe(false);
+    for (const day of ["2026-02-07", "2026-04-18", "2026-07-31"]) expect(due(day)).toEqual([]);
   });
 
   test("out of season it is checked on Mondays", () => {
@@ -169,5 +223,16 @@ describe("tick", () => {
     const both = await run("2026-11-26T11:50:00Z", undefined, true);
     expect(both.queued).toEqual(["cfb", "recruiting"]);
     expect(both.scheduled).toEqual(["cfb/ingest:daily", "cfb/recruiting:daily"]);
+  });
+
+  test("a game night queues the results checks of both leagues", async () => {
+    // Saturday 12 December 2026, 10:50pm Eastern, with a schedule that holds no game.
+    const night = await run("2026-12-13T03:50:00Z", '{"enabled":true}', true);
+    expect(night.queued).toEqual(["nfl", "cfbScores"]);
+    expect(night.scheduled).toEqual(["cfb/ingest:scores", "nflverse/refresh:daily"]);
+    // The college check waits for an imported season, as the full one does.
+    expect((await run("2026-12-13T03:50:00Z", '{"enabled":true}')).queued).toEqual(["nfl"]);
+    // Out of the college season the night belongs to the NFL alone.
+    expect((await run("2027-02-08T03:50:00Z", '{"enabled":true}', true)).queued).toEqual(["nfl"]);
   });
 });

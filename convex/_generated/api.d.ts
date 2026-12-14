@@ -21,6 +21,7 @@ import type * as cfb_publish from "../cfb/publish.js";
 import type * as cfb_recruiting from "../cfb/recruiting.js";
 import type * as cfb_recruiting_model from "../cfb/recruiting_model.js";
 import type * as cfb_recruiting_store from "../cfb/recruiting_store.js";
+import type * as cfb_scoreboard from "../cfb/scoreboard.js";
 import type * as cfb_store from "../cfb/store.js";
 import type * as cfb_stored from "../cfb/stored.js";
 import type * as compact from "../compact.js";
@@ -80,6 +81,7 @@ declare const fullApi: ApiFromModules<{
   "cfb/recruiting": typeof cfb_recruiting;
   "cfb/recruiting_model": typeof cfb_recruiting_model;
   "cfb/recruiting_store": typeof cfb_recruiting_store;
+  "cfb/scoreboard": typeof cfb_scoreboard;
   "cfb/store": typeof cfb_store;
   "cfb/stored": typeof cfb_stored;
   compact: typeof compact;
