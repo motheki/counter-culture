@@ -402,6 +402,36 @@ describe("source record", () => {
     expect(await t.query(internal.cfb.store.source, { season: 2025 })).toBeNull();
   });
 
+  test("what the scoreboard said is kept until a refresh reads it again", async () => {
+    const t = makeTest();
+    const first = await publishModel(ctx(t), season(), false);
+    const generation = first.generation as Id<"cfbGenerations">;
+    const scores = [{ day: "20260110", digest: "a".repeat(64) }];
+    expect(await t.query(internal.cfb.store.scores, { season: 2025 })).toEqual([]);
+    expect(await t.query(internal.cfb.store.scores, { season: 2019 })).toEqual([]);
+    await t.mutation(internal.cfb.store.recordSource, {
+      season: 2025,
+      generation,
+      source: null,
+      scores,
+    });
+    expect(await t.query(internal.cfb.store.scores, { season: 2025 })).toEqual(scores);
+    // A refresh that did not read the scoreboard leaves the record alone.
+    await t.mutation(internal.cfb.store.recordSource, {
+      season: 2025,
+      generation,
+      source: recorded,
+    });
+    expect(await t.query(internal.cfb.store.scores, { season: 2025 })).toEqual(scores);
+    await t.mutation(internal.cfb.store.recordSource, {
+      season: 2025,
+      generation,
+      source: null,
+      scores: [],
+    });
+    expect(await t.query(internal.cfb.store.scores, { season: 2025 })).toEqual([]);
+  });
+
   test("never outlives its generation", async () => {
     const t = makeTest();
     const first = await publishModel(ctx(t), season(), false);

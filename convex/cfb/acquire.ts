@@ -6,6 +6,7 @@ import sdv, { AssetFetchError, NoDataError } from "sportsdataverse";
 import { currentCfbSeason } from "../../src/lib/cfb/season";
 import { mapLimit } from "../sdv/client";
 import { pendingBoxes, summaryBox, toColumns } from "./live_box";
+import { overlayFinals, SCORE_GROUPS, scoreboardFinals, type FinalScore } from "./scoreboard";
 import {
   aggregatePlayerBox,
   modelPoll,
@@ -178,6 +179,26 @@ export async function acquirePoll(season: number, now: Date): Promise<CfbPoll | 
   return read({ season });
 }
 
+/** The finished Division I games of each scoreboard day (see ./scoreboard). A
+ * day without games is an empty day; a scoreboard that cannot be read fails the
+ * caller, which must not take "no answer" for "no results". */
+export async function acquireFinals(days: readonly string[]): Promise<Map<string, FinalScore[]>> {
+  const scoreboard = (sdv.cfb as unknown as Record<string, (p: unknown) => Promise<unknown>>)
+    .espnCfbScoreboard;
+  const requests = days.flatMap((day) => SCORE_GROUPS.map((group) => ({ day, group })));
+  const pages = await mapLimit(requests, 4, async ({ day, group }) => {
+    try {
+      return scoreboardFinals(await scoreboard({ dates: day, groups: group, limit: 300 }));
+    } catch (error) {
+      if (error instanceof NoDataError) return [];
+      throw error;
+    }
+  });
+  const finals = new Map<string, FinalScore[]>(days.map((day) => [day, []]));
+  requests.forEach(({ day }, index) => finals.get(day)!.push(...pages[index]));
+  return finals;
+}
+
 /** What the game summaries added to one acquisition. */
 export type LiveBoxes = {
   /** Recent finished games the box score files did not cover. */
@@ -225,11 +246,13 @@ export async function fillLiveBoxes(
 /** Download one season. Sequential on purpose, and the player box scores (by
  * far the largest table) go first: they are reduced to season totals and
  * per-game lines while nothing else is held, and the raw columns are released
- * before the rest. */
+ * before the rest. `finals` are results the scoreboard holds ahead of the
+ * schedule file; a game they complete gets its box score from its summary. */
 export async function acquireSeason(
   season: number,
   now = new Date(),
-): Promise<SeasonInput & { live: LiveBoxes }> {
+  finals: readonly FinalScore[] = [],
+): Promise<SeasonInput & { live: LiveBoxes; scoreboardFinals: number }> {
   const playerBox = aggregatePlayerBox(
     (await cfb.loadCfbPlayerBox({
       seasons: season,
@@ -237,8 +260,9 @@ export async function acquireSeason(
       format: "columns",
     })) as Columns,
   );
-  const schedule = await rows("loadCfbSchedule", season, SCHEDULE);
-  if (!schedule.length) throw new Error("CFB_SCHEDULE_UNAVAILABLE");
+  const published = await rows("loadCfbSchedule", season, SCHEDULE);
+  if (!published.length) throw new Error("CFB_SCHEDULE_UNAVAILABLE");
+  const { schedule, completed } = overlayFinals(published, finals);
   const teamInfo = await rows("loadCfbTeamInfo", season, TEAM_INFO);
   const espnTeams = await rows("loadCfbTeams", season, ESPN_TEAMS);
   const rosters = await rows("loadCfbRosters", season, ROSTERS);
@@ -255,5 +279,6 @@ export async function acquireSeason(
     teamBox,
     poll,
     live,
+    scoreboardFinals: completed,
   };
 }

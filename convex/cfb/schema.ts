@@ -324,6 +324,10 @@ export const seasonSource = v.object({
   poll: v.string(),
 });
 
+/** One scoreboard day (`YYYYMMDD`, US Eastern) and a digest of the final scores
+ * it listed, so a scores check can tell a new result from one already stored. */
+export const scoreDay = v.object({ day: v.string(), digest: v.string() });
+
 export const cfbTables = {
   cfbSeasons: defineTable({
     season: v.number(),
@@ -332,6 +336,8 @@ export const cfbTables = {
     checkedAt: v.number(),
     /** Absent until a refresh has recorded it; the check then downloads. */
     source: v.optional(seasonSource),
+    /** Absent until a refresh of the season in progress has read the scoreboard. */
+    scores: v.optional(v.array(scoreDay)),
   }).index("by_season", ["season"]),
   cfbGenerations: defineTable({
     season: v.number(),
