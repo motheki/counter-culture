@@ -43,6 +43,7 @@ import type * as nflverse_model from "../nflverse/model.js";
 import type * as nflverse_model_identity from "../nflverse/model_identity.js";
 import type * as nflverse_model_metrics from "../nflverse/model_metrics.js";
 import type * as nflverse_model_values from "../nflverse/model_values.js";
+import type * as nflverse_parquet_footer from "../nflverse/parquet_footer.js";
 import type * as nflverse_profile_read from "../nflverse/profile_read.js";
 import type * as nflverse_profile_rows from "../nflverse/profile_rows.js";
 import type * as nflverse_profiles from "../nflverse/profiles.js";
@@ -101,6 +102,7 @@ declare const fullApi: ApiFromModules<{
   "nflverse/model_identity": typeof nflverse_model_identity;
   "nflverse/model_metrics": typeof nflverse_model_metrics;
   "nflverse/model_values": typeof nflverse_model_values;
+  "nflverse/parquet_footer": typeof nflverse_parquet_footer;
   "nflverse/profile_read": typeof nflverse_profile_read;
   "nflverse/profile_rows": typeof nflverse_profile_rows;
   "nflverse/profiles": typeof nflverse_profiles;

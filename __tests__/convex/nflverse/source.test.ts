@@ -9,17 +9,22 @@ import {
   rangeSource,
   seasonAssets,
 } from "../../../convex/nflverse/source";
+import { dataFooter } from "../../../convex/nflverse/parquet_footer";
 import { buildSeason } from "../../../convex/nflverse/model";
 import { documents } from "../../../convex/nflverse/documents";
 
 const base = "https://github.com/nflverse/nflverse-data/releases/download/";
-function parquet(rows: Record<string, string | number | null>[]): ArrayBuffer {
+function parquet(
+  rows: Record<string, string | number | null>[],
+  kvMetadata?: { key: string; value: string }[],
+): ArrayBuffer {
   return parquetWriteBuffer({
     columnData: Object.keys(rows[0]).map((name) => ({
       name,
       data: rows.map((r) => r[name]),
       type: rows.some((r) => typeof r[name] === "number") ? "DOUBLE" : "STRING",
     })),
+    kvMetadata,
   });
 }
 const player = {
@@ -230,10 +235,58 @@ test.each(["etag", "range", "ignored", "size"])(
   },
 );
 
+test("metadata a writer attached to the footer is neither a limit nor downloaded", async () => {
+  // R's arrow writer stores the data frame's attributes in the footer, after
+  // the fields that describe the data: 65 MB of them on a 4 MB players file.
+  const attached = 5 * 1024 * 1024;
+  const rows = [player, { ...player, gsis_id: "00-0000002", full_name: "Other Player" }];
+  const file = parquet(rows, [
+    { key: "r", value: "A".repeat(attached) },
+    { key: "ARROW:schema", value: "B".repeat(1024) },
+  ]);
+  const asset = seasonAssets(2024).find((a) => a.dataset === "rosters")!;
+  const plain = await decodeAsset(parquet(rows), asset, 2024);
+  expect(plain).toHaveLength(2);
+  expect(await decodeAsset(file, asset, 2024)).toEqual(plain);
+
+  let transferred = 0;
+  const fetcher = fetchMock().mockImplementation(async (_, init) => {
+    const range = new Headers(init?.headers).get("range")!;
+    const start = Number(range.match(/^bytes=(\d+)-/)![1]);
+    const end = Number(range.match(/-(\d+)$/)![1]) + 1;
+    transferred += end - start;
+    return new Response(file.slice(start, end), {
+      status: 206,
+      headers: {
+        etag: '"version-1"',
+        "content-range": `bytes ${start}-${end - 1}/${file.byteLength}`,
+        "content-length": String(end - start),
+      },
+    });
+  });
+  const remote = await rangeSource(`${base}rosters/roster_2024.parquet`, fetcher);
+  expect(await decodeAsset(remote, asset, 2024)).toEqual(plain);
+  expect(transferred).toBeLessThan(attached);
+});
+
+test("a footer whose describing fields outgrow the limit, or that is not one, fails closed", () => {
+  const whole = new Uint8Array(parquet([player], [{ key: "r", value: "A".repeat(4096) }]));
+  const length = new DataView(whole.buffer).getUint32(whole.byteLength - 8, true);
+  const struct = whole.subarray(whole.byteLength - 8 - length, whole.byteLength - 8);
+  // The whole struct holds the attached value; the rebuilt footer does not.
+  const rebuilt = dataFooter(struct);
+  expect(rebuilt.byteLength).toBeLessThan(length - 4096);
+  expect(new TextDecoder().decode(rebuilt.slice(-4))).toBe("PAR1");
+  // Cut inside the schema: the describing fields do not end in what was read.
+  expect(() => dataFooter(struct.subarray(0, 40))).toThrow("SOURCE_METADATA_TOO_LARGE");
+  // Type 15 is not a Thrift compact type.
+  expect(() => dataFooter(new Uint8Array([0x1f, 0, 0]))).toThrow("SOURCE_METADATA_MALFORMED");
+});
+
 test("range responses fail closed on weak version validators, oversize files and unsafe redirects", async () => {
   for (const headers of [
     { etag: 'W/"v1"', "content-range": "bytes 0-3/100" },
-    { etag: '"v1"', "content-range": "bytes 0-3/1000000000" },
+    { etag: '"v1"', "content-range": "bytes 0-3/2000000000" },
   ]) {
     await expect(
       rangeSource(

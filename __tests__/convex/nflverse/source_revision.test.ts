@@ -4,7 +4,7 @@ import { probeSeason, rangeSource, seasonAssets } from "../../../convex/nflverse
 import * as c from "../../../convex/compact";
 import {
   SOURCE_BASE,
-  SOURCE_FILE_BYTES,
+  SOURCE_ASSET_BYTES,
   SOURCE_VERSION,
   sourceUrls,
   sameSource,
@@ -85,7 +85,7 @@ test.each([
   ["missing", null, "100", 200],
   ["weak", 'W/"v1"', "100", 200],
   ["unquoted", "v1", "100", 200],
-  ["oversize", '"v1"', String(SOURCE_FILE_BYTES + 1), 200],
+  ["oversize", '"v1"', String(SOURCE_ASSET_BYTES + 1), 200],
   ["absent size", '"v1"', null, 200],
   ["small", '"v1"', "11", 200],
   ["not found", '"v1"', "100", 404],
