@@ -12,7 +12,7 @@ import {
   type SeasonModel,
 } from "../../../convex/cfb/model";
 import { measure, publishModel, PLAYER_BATCH, TEAM_BATCH } from "../../../convex/cfb/publish";
-import { LEASE_MS } from "../../../convex/cfb/store";
+import { AMENDED, LEASE_MS } from "../../../convex/cfb/store";
 
 // Node-only acquisition is never loaded by these tests.
 const modules = convexModules(["cfb/acquire.ts", "cfb/ingest.ts"]);
@@ -458,6 +458,99 @@ describe("source record", () => {
       source: recorded,
     });
     expect(await t.query(internal.cfb.store.source, { season: 2025 })).toBeNull();
+  });
+});
+
+describe("results in place", () => {
+  // Gamma (home) beats Beta: the result `updated()` models.
+  const final = { gameId: "1009", homeId: "3", awayId: "2", homePoints: 31, awayPoints: 3 };
+  const scores = [{ day: "20260110", digest: "b".repeat(64) }];
+  const apply = (t: Test, finals: (typeof final)[], recorded?: typeof scores) =>
+    t.mutation(internal.cfb.store.applyFinals, { season: 2025, finals, scores: recorded });
+  const pages = async (t: Test) => ({
+    overview: await t.query(api.cfb.overview, {}),
+    gamma: await t.query(api.cfb.team, { id: "3" }),
+    beta: await t.query(api.cfb.team, { id: "2" }),
+    alpha: await t.query(api.cfb.team, { id: "1" }),
+    game: await t.query(api.cfb.game, { id: "1009" }),
+    played: await t.query(api.cfb.game, { id: "1001" }),
+  });
+
+  test("a final shows what a refresh with that result shows, without a new generation", async () => {
+    const t = makeTest();
+    const first = await publishModel(ctx(t), season(), false);
+    const before = await counts(t);
+    const stale = await pages(t);
+    // Listed twice, as a game between the subdivisions is.
+    expect(await apply(t, [final, final])).toBe(1);
+    expect(await counts(t)).toEqual(before);
+    const status = await t.query(internal.cfb.store.status, { season: 2025 });
+    expect(status.active!.generation).toBe(first.generation);
+    const rebuilt = makeTest();
+    await publishModel(ctx(rebuilt), updated(), false);
+    const shown = await pages(t);
+    expect(shown).toEqual(await pages(rebuilt));
+    expect(shown.gamma!.team.overall).toEqual({ wins: 1, losses: 2, ties: 0 });
+    expect(shown.game!.game.home.points).toBe(31);
+    expect(shown.overview).not.toEqual(stale.overview);
+    expect(shown.alpha).toEqual(stale.alpha);
+  });
+
+  test("only a game the season holds without a result is written", async () => {
+    const t = makeTest();
+    await publishModel(ctx(t), season(), false);
+    const stored = await pages(t);
+    // A game that already has a result, one with other teams, one it does not hold.
+    const played = { ...final, gameId: "1001", homeId: "1", awayId: "2" };
+    expect(await apply(t, [played, { ...final, awayId: "4" }, { ...final, gameId: "5" }])).toBe(0);
+    expect(await pages(t)).toEqual(stored);
+    expect(await apply(t, [final])).toBe(1);
+    const amended = await pages(t);
+    // A corrected score is the refresh's to publish, not a second write.
+    expect(await apply(t, [{ ...final, awayPoints: 10 }])).toBe(0);
+    expect(await pages(t)).toEqual(amended);
+    // A season that was never published has nothing to complete.
+    expect(
+      await t.mutation(internal.cfb.store.applyFinals, { season: 2019, finals: [final], scores }),
+    ).toBe(0);
+    expect(await t.query(internal.cfb.store.scores, { season: 2019 })).toEqual([]);
+  });
+
+  test("the season is then due a refresh, which always replaces it", async () => {
+    const t = makeTest();
+    const first = await publishModel(ctx(t), season(), false);
+    const generation = first.generation as Id<"cfbGenerations">;
+    const source = {
+      model: 2,
+      assets: [{ url: "https://github.com/o/r/releases/download/t/a.parquet", etag: '"a1"' }],
+      poll: "digest",
+    };
+    await t.mutation(internal.cfb.store.recordSource, { season: 2025, generation, source });
+    // Nothing completed: the source still vouches for the season, and what the
+    // scoreboard said is recorded so the same finals are not sent again.
+    expect(await apply(t, [{ ...final, gameId: "5" }], scores)).toBe(0);
+    expect(await t.query(internal.cfb.store.source, { season: 2025 })).not.toBeNull();
+    expect(await t.query(internal.cfb.store.scores, { season: 2025 })).toEqual(scores);
+    expect((await t.query(internal.cfb.store.status, { season: 2025 })).active!.fingerprint).toBe(
+      first.fingerprint,
+    );
+    expect(await apply(t, [final], [])).toBe(1);
+    expect(await t.query(internal.cfb.store.source, { season: 2025 })).toBeNull();
+    expect(await t.query(internal.cfb.store.scores, { season: 2025 })).toEqual([]);
+    expect((await t.query(internal.cfb.store.status, { season: 2025 })).active!.fingerprint).toBe(
+      first.fingerprint + AMENDED,
+    );
+    // The scoreboard took the result back: the same modeled season is no
+    // longer a no-op, and publishing it removes the result.
+    const again = await publishModel(ctx(t), season(), false);
+    expect(again.outcome).toBe("published");
+    expect(again.fingerprint).toBe(first.fingerprint);
+    expect((await t.query(api.cfb.game, { id: "1009" }))!.game.completed).toBe(false);
+    expect((await t.query(api.cfb.team, { id: "3" }))!.team.overall).toEqual({
+      wins: 0,
+      losses: 2,
+      ties: 0,
+    });
   });
 });
 

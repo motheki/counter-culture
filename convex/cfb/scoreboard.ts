@@ -7,6 +7,10 @@
  * lists as unplayed. The file replaces it when it catches up: a row the file
  * already completed is never touched.
  *
+ * A refresh applies the finals to the schedule rows it models (`overlayFinals`).
+ * Between refreshes the scores check writes them into the stored season
+ * instead (see ./results).
+ *
  * Pure: no I/O and no clock. */
 type Row = Record<string, unknown>;
 type Json = Record<string, unknown>;

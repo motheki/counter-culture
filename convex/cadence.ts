@@ -15,7 +15,8 @@
  * three hours of its final whistle and six of its kickoff. The NFL's game
  * nights are Thursday, Saturday, Sunday and Monday; college football is played
  * on every night of the week between August and January, and a night without a
- * game costs it one scoreboard read.
+ * game costs it one scoreboard read. A night with games costs a few documents
+ * for each result: the college season itself is still replaced once a day.
  *
  * The policy functions are pure; `tick` only reads the clock and the stored
  * schedule. */

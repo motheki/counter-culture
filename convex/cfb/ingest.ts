@@ -10,9 +10,10 @@
  * asks the game's summary again (see ./acquire).
  *
  * The schedule file gains a day's results the next morning. Through the night
- * a second, lighter check (`scores`) asks ESPN's scoreboard instead, and
- * refreshes the season when it holds a final the last refresh did not see (see
- * ./scoreboard). */
+ * a second check (`scores`) asks ESPN's scoreboard instead (see ./scoreboard).
+ * It downloads nothing else and publishes no generation: a final the stored
+ * season does not hold is written into it, a few documents per game (see
+ * ./results). The season is replaced once, by the next daily check. */
 import { createHash } from "node:crypto";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -24,6 +25,10 @@ import { acquireFinals, acquirePoll, acquireSeason } from "./acquire";
 import { MODEL_VERSION, modelSeason, type CfbPoll } from "./model";
 import { publishModel, refreshResult } from "./publish";
 import { finalsKey, OVERLAY_DAYS, PROBE_DAYS, scoreDays, type FinalScore } from "./scoreboard";
+
+/** Results written per transaction: each reads and rewrites one game and its
+ * two teams, far inside the limits of a mutation. */
+export const FINALS_BATCH = 40;
 
 /** The release files one season is read from (see ./acquire). */
 export const SEASON_ASSETS = 6;
@@ -41,16 +46,20 @@ export const scoreDigests = (finals: ReadonlyMap<string, readonly FinalScore[]>)
     digest: createHash("sha256").update(finalsKey(games)).digest("hex"),
   }));
 
-/** Whether the scoreboard holds a result the last refresh did not see. A day
- * without finals has nothing to publish, whatever was recorded for it. */
+/** The finals of every day whose scoreboard differs from what was recorded:
+ * the results that may be new, each game once. Empty when the scoreboard holds
+ * nothing the season was not already given; a day without finals has nothing
+ * to publish, whatever was recorded for it. */
 export function freshFinals(
   finals: ReadonlyMap<string, readonly FinalScore[]>,
   seen: readonly { day: string; digest: string }[],
-): boolean {
+): FinalScore[] {
   const known = new Map(seen.map((entry) => [entry.day, entry.digest]));
-  return scoreDigests(finals).some(
-    ({ day, digest }) => finals.get(day)!.length > 0 && known.get(day) !== digest,
-  );
+  const fresh = new Map<string, FinalScore>();
+  for (const { day, digest } of scoreDigests(finals))
+    if (known.get(day) !== digest)
+      for (const final of finals.get(day)!) fresh.set(final.gameId, final);
+  return [...fresh.values()];
 }
 
 /** What a later check can compare, or null when this acquisition cannot be
@@ -172,13 +181,15 @@ export const daily = internalAction({
 });
 
 /** Scheduled through the night (see ../cadence): publish the results of games
- * that have just ended. One scoreboard read per day and division decides: with
- * no result the last refresh did not see, nothing is downloaded or written. */
+ * that have just ended. One scoreboard read per day and division is all it
+ * downloads. With no result the season was not already given, nothing is
+ * written; otherwise the games that ended are completed in place, and the
+ * season itself is left for the daily check to replace. */
 export const scores = internalAction({
   args: {},
   returns: v.union(
-    refreshResult,
     v.object({ season: v.number(), outcome: v.literal("unchanged") }),
+    v.object({ season: v.number(), outcome: v.literal("results"), games: v.number() }),
     v.null(),
   ),
   handler: async (ctx) => {
@@ -189,7 +200,19 @@ export const scores = internalAction({
     const finals = await withSdv(fetch, AbortSignal.timeout(PROBE_MS), () =>
       acquireFinals(scoreDays(now, PROBE_DAYS)),
     );
-    if (!freshFinals(finals, seen)) return { season, outcome: "unchanged" as const };
-    return refresh(ctx, season, false, now);
+    const fresh = freshFinals(finals, seen);
+    if (!fresh.length) return { season, outcome: "unchanged" as const };
+    let games = 0;
+    for (let from = 0; from < fresh.length; from += FINALS_BATCH) {
+      const last = from + FINALS_BATCH >= fresh.length;
+      games += await ctx.runMutation(internal.cfb.store.applyFinals, {
+        season,
+        finals: fresh.slice(from, from + FINALS_BATCH),
+        // Recorded with the last batch: a check that stops early asks again.
+        scores: last ? scoreDigests(finals) : undefined,
+      });
+    }
+    if (games) console.log(`[cfb] ${season}: ${games} results from the scoreboard`);
+    return { season, outcome: "results" as const, games };
   },
 });

@@ -44,7 +44,7 @@ test("an acquisition that cannot be compared later yields no source", () => {
   expect(sourceOf(record(), null, 0)).not.toBeNull();
 });
 
-test("a scores check refreshes for a final the last refresh did not see, and only then", () => {
+test("a scores check takes the finals the season was not given, and only those", () => {
   const final: FinalScore = {
     gameId: "401",
     homeId: "61",
@@ -59,16 +59,27 @@ test("a scores check refreshes for a final the last refresh did not see, and onl
   const seen = scoreDigests(night);
   expect(seen.map((entry) => entry.day)).toEqual(["20261212", "20261211"]);
   expect(seen[0].digest).toMatch(/^[a-f0-9]{64}$/);
-  expect(freshFinals(night, seen)).toBe(false);
+  expect(freshFinals(night, seen)).toEqual([]);
   // Nothing was ever recorded: the first final is new, an empty night is not.
-  expect(freshFinals(night, [])).toBe(true);
-  expect(freshFinals(new Map([["20261213", []]]), [])).toBe(false);
-  // Another game ended, or a score was corrected.
-  const later = new Map(night).set("20261212", [final, { ...final, gameId: "402" }]);
-  expect(freshFinals(later, seen)).toBe(true);
-  const corrected = new Map(night).set("20261212", [{ ...final, awayPoints: 20 }]);
-  expect(freshFinals(corrected, seen)).toBe(true);
+  expect(freshFinals(night, [])).toEqual([final]);
+  expect(freshFinals(new Map([["20261213", []]]), [])).toEqual([]);
+  // Another game ended, or a score was corrected: the day is given again.
+  const second = { ...final, gameId: "402" };
+  const later = new Map(night).set("20261212", [final, second]);
+  expect(freshFinals(later, seen)).toEqual([final, second]);
+  const corrected = { ...final, awayPoints: 20 };
+  expect(freshFinals(new Map(night).set("20261212", [corrected]), seen)).toEqual([corrected]);
   // A day that left the recorded window with results it already published.
-  expect(freshFinals(night, seen.slice(0, 1))).toBe(false);
-  expect(freshFinals(night, seen.slice(1))).toBe(true);
+  expect(freshFinals(night, seen.slice(0, 1))).toEqual([]);
+  expect(freshFinals(night, seen.slice(1))).toEqual([final]);
+  // Only the days that differ: yesterday's results are not sent again.
+  const friday = { ...final, gameId: "390" };
+  const weekend = new Map([
+    ["20261212", [final, second]],
+    ["20261211", [friday]],
+  ]);
+  const known = scoreDigests(new Map(weekend).set("20261212", [final]));
+  expect(freshFinals(weekend, known)).toEqual([final, second]);
+  // A game between the subdivisions is listed under both: it is one result.
+  expect(freshFinals(new Map([["20261212", [final, final]]]), [])).toEqual([final]);
 });
