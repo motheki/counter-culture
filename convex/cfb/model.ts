@@ -257,10 +257,49 @@ type TeamDraft = {
   schedule: Game[];
 };
 
-function gameResult(pointsFor: number | null, pointsAgainst: number | null, completed: boolean) {
+export function gameResult(
+  pointsFor: number | null,
+  pointsAgainst: number | null,
+  completed: boolean,
+): Game["result"] {
   if (!completed || pointsFor === null || pointsAgainst === null) return null;
   return pointsFor > pointsAgainst ? "W" : pointsFor < pointsAgainst ? "L" : "T";
 }
+
+/** A team's records and points, over the games of its schedule that have a
+ * result. Field order is the stored document's. */
+export function teamRecords(schedule: readonly Game[]) {
+  const overall = emptyRecord();
+  const conferenceRecord = emptyRecord();
+  const split = { home: emptyRecord(), away: emptyRecord(), neutral: emptyRecord() };
+  let pointsFor = 0;
+  let pointsAgainst = 0;
+  let games = 0;
+  for (const game of schedule) {
+    if (!game.result) continue;
+    games++;
+    tally(overall, game.result);
+    tally(split[game.site], game.result);
+    if (game.conferenceGame) tally(conferenceRecord, game.result);
+    pointsFor += game.pointsFor!;
+    pointsAgainst += game.pointsAgainst!;
+  }
+  return { overall, conferenceRecord, ...split, pointsFor, pointsAgainst, games };
+}
+
+/** A team's line in its conference's standings. */
+export const standingOf = (team: CfbTeamDoc) => ({
+  teamId: team.teamId,
+  name: team.name,
+  abbreviation: team.abbreviation,
+  logo: team.logo,
+  color: team.color,
+  rank: team.rank,
+  overall: team.overall,
+  conferenceRecord: team.conferenceRecord,
+  pointsFor: team.pointsFor,
+  pointsAgainst: team.pointsAgainst,
+});
 
 const SUBDIVISIONS = new Set(["fbs", "fcs"]);
 type ScheduledGame = { row: Row; homeId: string; awayId: string; id: string };
@@ -1036,25 +1075,6 @@ export function modelSeason(input: SeasonInput): SeasonModel {
     const meta = info.get(teamId);
     const site = espn.get(teamId);
     const totals = teamTotalsById.get(teamId) ?? null;
-    const overall = emptyRecord();
-    const conferenceRecord = emptyRecord();
-    const split = {
-      home: emptyRecord(),
-      away: emptyRecord(),
-      neutral: emptyRecord(),
-    };
-    let pointsFor = 0;
-    let pointsAgainst = 0;
-    let played = 0;
-    for (const game of entry.schedule) {
-      if (!game.result) continue;
-      played++;
-      tally(overall, game.result);
-      tally(split[game.site], game.result);
-      if (game.conferenceGame) tally(conferenceRecord, game.result);
-      pointsFor += game.pointsFor!;
-      pointsAgainst += game.pointsAgainst!;
-    }
     const subdivision = included.get(teamId)!;
     const location = [toText(meta?.city), toText(meta?.state)].filter(Boolean).join(", ");
     return {
@@ -1070,14 +1090,7 @@ export function modelSeason(input: SeasonInput): SeasonModel {
       venue: toText(meta?.venue_name),
       location: location || null,
       rank: pollRank.get(teamId) ?? null,
-      overall,
-      conferenceRecord,
-      home: split.home,
-      away: split.away,
-      neutral: split.neutral,
-      pointsFor,
-      pointsAgainst,
-      games: played,
+      ...teamRecords(entry.schedule),
       boxScoreGames: box.teamGames.get(teamId)?.size ?? 0,
       schedule: entry.schedule,
       totals,
@@ -1105,18 +1118,7 @@ export function modelSeason(input: SeasonInput): SeasonModel {
       )
       .map(([name, members]) => ({
         name,
-        teams: [...members].sort(compareStandings).map((team) => ({
-          teamId: team.teamId,
-          name: team.name,
-          abbreviation: team.abbreviation,
-          logo: team.logo,
-          color: team.color,
-          rank: team.rank,
-          overall: team.overall,
-          conferenceRecord: team.conferenceRecord,
-          pointsFor: team.pointsFor,
-          pointsAgainst: team.pointsAgainst,
-        })),
+        teams: [...members].sort(compareStandings).map(standingOf),
       }));
   };
   const boxGames = new Set<string>();

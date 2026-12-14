@@ -3,15 +3,20 @@
  * A refresh writes a complete new generation, then `publish` flips
  * `cfbSeasons.active` in one transaction. Readers never see a half-written
  * season, and a failed refresh leaves the previous generation untouched. The
- * replaced generation is deleted afterwards in bounded follow-up mutations. */
+ * replaced generation is deleted afterwards in bounded follow-up mutations.
+ *
+ * The one write to a published generation is `applyFinals`: a night's results,
+ * a few documents at a time, until the next refresh replaces the season. */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { packJson } from "../pack";
+import { completeGame, completeOverview, completeSchedule } from "./results";
 import {
   type CfbBoxSides,
   counts,
+  finalScore,
   game,
   gameBox,
   leaderCategory,
@@ -21,6 +26,7 @@ import {
   seasonSource,
   team,
 } from "./schema";
+import { overviewOf } from "./stored";
 
 /** A Node action runs for at most ten minutes; an older writer is dead. */
 export const LEASE_MS = 15 * 60 * 1000;
@@ -31,6 +37,10 @@ export const CLEANUP_TEAMS = 50;
 export const CLEANUP_GAMES = 400;
 /** Box scores carry every player line of a game (~10–20 KB each). */
 export const CLEANUP_BOXES = 100;
+/** Appended to the fingerprint of a generation that had results written in
+ * place. No modeled season has this fingerprint, so no refresh is a no-op
+ * against it. */
+export const AMENDED = "+results";
 
 async function writing(ctx: MutationCtx, generation: Id<"cfbGenerations">) {
   const doc = await ctx.db.get("cfbGenerations", generation);
@@ -373,7 +383,101 @@ export const recordSource = internalMutation({
   },
 });
 
-/** What the scoreboard said of each day when the season was last refreshed. */
+/** Complete the games of the published season that `finals` report as ended
+ * (see ./results). One transaction: a game, its two teams and the standings
+ * change together. A game that already has a result, or that the season does
+ * not hold, is left alone. Returns the number of games completed.
+ *
+ * The season then differs from the sources it was built from, so its recorded
+ * source is forgotten and the next daily check downloads and replaces it.
+ * `scores` records what the scoreboard said, for the next scores check. */
+export const applyFinals = internalMutation({
+  args: {
+    season: v.number(),
+    finals: v.array(finalScore),
+    scores: v.optional(v.array(scoreDay)),
+  },
+  returns: v.number(),
+  handler: async (ctx, { season, finals, scores }) => {
+    const current = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", season))
+      .unique();
+    const generation = current?.active;
+    if (!current || !generation) return 0;
+    const games: { before: Doc<"cfbGames">; after: Doc<"cfbGames"> }[] = [];
+    const teams = new Map<string, Doc<"cfbTeams">>();
+    // The scoreboard lists a game between the two subdivisions under both.
+    const asked = new Set<string>();
+    for (const final of finals) {
+      if (asked.has(final.gameId)) continue;
+      asked.add(final.gameId);
+      // One row per generation that holds the game (see ../cfb `game`).
+      const rows = await ctx.db
+        .query("cfbGames")
+        .withIndex("by_game", (q) => q.eq("gameId", final.gameId))
+        .take(8);
+      const before = rows.find((row) => row.generation === generation);
+      const after = before && completeGame(before, final);
+      if (!before || !after) continue;
+      games.push({ before, after });
+      for (const side of [after.home, after.away]) {
+        if (!side.linked) continue;
+        const team =
+          teams.get(side.teamId) ??
+          (await ctx.db
+            .query("cfbTeams")
+            .withIndex("by_generation_and_team", (q) =>
+              q.eq("generation", generation).eq("teamId", side.teamId),
+            )
+            .unique());
+        if (team) teams.set(side.teamId, completeSchedule(team, after));
+      }
+    }
+    if (!games.length) {
+      if (scores) await ctx.db.patch("cfbSeasons", current._id, { scores });
+      return 0;
+    }
+    for (const { before, after } of games)
+      await ctx.db.patch("cfbGames", before._id, {
+        completed: after.completed,
+        home: after.home,
+        away: after.away,
+      });
+    for (const doc of teams.values())
+      await ctx.db.patch("cfbTeams", doc._id, {
+        schedule: doc.schedule,
+        overall: doc.overall,
+        conferenceRecord: doc.conferenceRecord,
+        home: doc.home,
+        away: doc.away,
+        neutral: doc.neutral,
+        pointsFor: doc.pointsFor,
+        pointsAgainst: doc.pointsAgainst,
+        games: doc.games,
+      });
+    const summary = await ctx.db
+      .query("cfbOverviews")
+      .withIndex("by_generation", (q) => q.eq("generation", generation))
+      .unique();
+    if (summary)
+      await ctx.db.patch("cfbOverviews", summary._id, {
+        packed: packJson(completeOverview(overviewOf(summary), games, [...teams.values()])),
+      });
+    const active = await ctx.db.get("cfbGenerations", generation);
+    if (active && !active.fingerprint.endsWith(AMENDED))
+      await ctx.db.patch("cfbGenerations", generation, {
+        fingerprint: active.fingerprint + AMENDED,
+      });
+    await ctx.db.patch("cfbSeasons", current._id, {
+      source: undefined,
+      ...(scores ? { scores } : {}),
+    });
+    return games.length;
+  },
+});
+
+/** What the scoreboard said of each day when it was last read for the season. */
 export const scores = internalQuery({
   args: { season: v.number() },
   returns: v.array(scoreDay),

@@ -327,6 +327,14 @@ export const seasonSource = v.object({
 /** One scoreboard day (`YYYYMMDD`, US Eastern) and a digest of the final scores
  * it listed, so a scores check can tell a new result from one already stored. */
 export const scoreDay = v.object({ day: v.string(), digest: v.string() });
+/** One finished game as the scoreboard reports it (see ./scoreboard). */
+export const finalScore = v.object({
+  gameId: v.string(),
+  homeId: v.string(),
+  awayId: v.string(),
+  homePoints: v.number(),
+  awayPoints: v.number(),
+});
 
 export const cfbTables = {
   cfbSeasons: defineTable({
@@ -336,7 +344,8 @@ export const cfbTables = {
     checkedAt: v.number(),
     /** Absent until a refresh has recorded it; the check then downloads. */
     source: v.optional(seasonSource),
-    /** Absent until a refresh of the season in progress has read the scoreboard. */
+    /** Absent until a refresh or a scores check of the season in progress has
+     * read the scoreboard. */
     scores: v.optional(v.array(scoreDay)),
   }).index("by_season", ["season"]),
   cfbGenerations: defineTable({
@@ -347,7 +356,9 @@ export const cfbTables = {
       v.literal("retired"),
       v.literal("failed"),
     ),
-    /** SHA-256 of the modeled season. Equal fingerprints make a refresh a no-op. */
+    /** SHA-256 of the modeled season. Equal fingerprints make a refresh a no-op.
+     * Results written in place (see ./results) mark it, because the generation
+     * is then no longer the season it names: the next refresh replaces it. */
     fingerprint: v.string(),
     startedAt: v.number(),
     finishedAt: v.union(v.number(), v.null()),
