@@ -3,6 +3,8 @@ import {
   ASK_EACH_TIME,
   EDGE_HEADER,
   KEPT,
+  KEPT_SETTLED,
+  edgeLifetime,
   keptAtEdge,
   withEdgeCache,
 } from "../../src/lib/edge-cache";
@@ -48,4 +50,23 @@ test("a kept page tells Cloudflare how long and the browser to ask each time", a
 
   const refused = answer(403, { "cache-control": "no-store" });
   expect(withEdgeCache(get("/college"), refused)).toBe(refused);
+});
+
+test("a finished season's page is kept a day, the current season's five minutes", () => {
+  const december2026 = new Date(Date.UTC(2026, 11, 15));
+  const january2027 = new Date(Date.UTC(2027, 0, 20));
+  expect(KEPT_SETTLED).toBe("public, max-age=86400, stale-while-revalidate=518400");
+  expect(edgeLifetime(get("/nfl/players/00-0000001?season=2024"), december2026)).toBe(KEPT_SETTLED);
+  expect(edgeLifetime(get("/college/teams?season=2025&tab=roster"), december2026)).toBe(
+    KEPT_SETTLED,
+  );
+  expect(edgeLifetime(get("/nfl/leaders?season=2026"), december2026)).toBe(KEPT);
+  // The playoffs keep the season current through February.
+  expect(edgeLifetime(get("/nfl/leaders?season=2026"), january2027)).toBe(KEPT);
+  // No season means the latest one, and an odd one is answered as rendered.
+  for (const path of ["/nfl", "/nfl?season=24", "/nfl?season=2024&season=2025"])
+    expect(edgeLifetime(get(path), december2026)).toBe(KEPT);
+
+  const kept = withEdgeCache(get("/nfl/games?season=2023"), answer(200), december2026);
+  expect(kept.headers.get(EDGE_HEADER)).toBe(KEPT_SETTLED);
 });
