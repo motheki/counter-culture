@@ -1,3 +1,5 @@
+import { currentFootballSeason, HISTORICAL_CACHE } from "./football/cache-policy";
+
 /**
  * Which responses Cloudflare may keep and answer with before the Worker runs
  * (`cache` in cloudflare.config.ts). A kept response costs the Worker nothing,
@@ -14,6 +16,11 @@
  * then ten more during which one visitor is answered with the old page while
  * Cloudflare fetches a new one. */
 export const KEPT = "public, max-age=300, stale-while-revalidate=600";
+/** A finished season's page changes no faster than its data, which is kept a day
+ * (HISTORICAL_CACHE), and may be answered stale for the rest of that data's week.
+ * Each data center keeps its own copy and a deploy starts with none, so a short
+ * life rebuilds pages that few people visit far more often than they change. */
+export const KEPT_SETTLED = `public, max-age=${HISTORICAL_CACHE.revalidate}, stale-while-revalidate=${HISTORICAL_CACHE.expire - HISTORICAL_CACHE.revalidate}`;
 /** What the browser is told for a kept page: ask each time. */
 export const ASK_EACH_TIME = "public, max-age=0, must-revalidate";
 /** Cloudflare reads this header in place of `Cache-Control` and does not pass it on. */
@@ -29,11 +36,18 @@ export function keptAtEdge(request: Request, response: Response): boolean {
   return SAME_FOR_ALL.has(response.status) && !response.headers.has("set-cookie");
 }
 
+/** How long Cloudflare keeps a page: a day for a season that is over, else five minutes. */
+export function edgeLifetime(request: Request, now = new Date()): string {
+  const seasons = new URL(request.url).searchParams.getAll("season");
+  if (seasons.length !== 1 || !/^\d{4}$/.test(seasons[0]!)) return KEPT;
+  return Number(seasons[0]) < currentFootballSeason(now) ? KEPT_SETTLED : KEPT;
+}
+
 /** `response`, marked for Cloudflare to keep when it may be. */
-export function withEdgeCache(request: Request, response: Response): Response {
+export function withEdgeCache(request: Request, response: Response, now = new Date()): Response {
   if (!keptAtEdge(request, response)) return response;
   const kept = new Response(response.body, response);
-  kept.headers.set(EDGE_HEADER, KEPT);
+  kept.headers.set(EDGE_HEADER, edgeLifetime(request, now));
   kept.headers.set("Cache-Control", ASK_EACH_TIME);
   return kept;
 }
