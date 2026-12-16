@@ -1,4 +1,4 @@
-import { currentFootballSeason, HISTORICAL_CACHE } from "./football/cache-policy";
+import { currentFootballSeason, gameSeason, HISTORICAL_CACHE } from "./football/cache-policy";
 
 /**
  * Which responses Cloudflare may keep and answer with before the Worker runs
@@ -36,9 +36,17 @@ export function keptAtEdge(request: Request, response: Response): boolean {
   return SAME_FOR_ALL.has(response.status) && !response.headers.has("set-cookie");
 }
 
-/** How long Cloudflare keeps a page: a day for a season that is over, else five minutes. */
+/** Keep sources and finished seasons for a day. Refresh other pages after five minutes. */
 export function edgeLifetime(request: Request, now = new Date()): string {
-  const seasons = new URL(request.url).searchParams.getAll("season");
+  const { pathname, searchParams } = new URL(request.url);
+  // Game links carry no season query. Only NFL game IDs encode a season.
+  const game = /^\/nfl\/games\/([^/]+)$/.exec(pathname);
+  if (game) {
+    const season = gameSeason(game[1]!, now);
+    return season !== undefined && season < currentFootballSeason(now) ? KEPT_SETTLED : KEPT;
+  }
+  if (pathname === "/sources") return KEPT_SETTLED;
+  const seasons = searchParams.getAll("season");
   if (seasons.length !== 1 || !/^\d{4}$/.test(seasons[0]!)) return KEPT;
   return Number(seasons[0]) < currentFootballSeason(now) ? KEPT_SETTLED : KEPT;
 }

@@ -70,3 +70,11 @@ test("a finished season's page is kept a day, the current season's five minutes"
   const kept = withEdgeCache(get("/nfl/games?season=2023"), answer(200), december2026);
   expect(kept.headers.get(EDGE_HEADER)).toBe(KEPT_SETTLED);
 });
+
+test("game details follow the season in the NFL game ID, while the schedule follows its query", () => {
+  const playoffs = new Date("2027-01-20");
+  expect(edgeLifetime(get("/nfl/games/2025_14_ATL_CLE"), playoffs)).toBe(KEPT_SETTLED);
+  expect(edgeLifetime(get("/nfl/games/2026_14_ATL_CLE?season=2025"), playoffs)).toBe(KEPT);
+  expect(edgeLifetime(get("/nfl/games/401234567"), playoffs)).toBe(KEPT);
+  expect(edgeLifetime(get("/nfl/games?season=2025"), playoffs)).toBe(KEPT_SETTLED);
+});

@@ -15,6 +15,12 @@ export const HISTORICAL_CACHE = {
 export function currentFootballSeason(now = new Date()) {
   return now.getUTCFullYear() - (now.getUTCMonth() < 2 ? 1 : 0);
 }
+/** A game id leads with its season (2026_14_ATL_CLE). Any other id is read as
+ * the latest season's, which is refreshed soonest. */
+export function gameSeason(id: string, now = new Date()) {
+  const season = Number(/^(\d{4})_/.exec(id)?.[1]);
+  return season >= 1920 && season <= now.getUTCFullYear() ? season : undefined;
+}
 export function seasonTag(season: number) {
   return `football:season:${validateNflSeason(season)}`;
 }

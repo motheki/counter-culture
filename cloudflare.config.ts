@@ -8,7 +8,8 @@ export default defineConfig({
     // vinext's handler, with each response marked for the cache below.
     entrypoint: "./src/worker.ts",
     compatibilityDate: "2026-12-10",
-    // The zone's bot rules guard this address only, so it is the only one.
+    // Only this host has the zone's bot rules. They challenge HTTP/1.1 proxy
+    // traffic walking distinct football pages before each can cost a render.
     domains: ["counter-culture.cc"],
     workersDev: false,
     previewUrls: false,
@@ -19,13 +20,14 @@ export default defineConfig({
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
-      // The Worker answers everything but files: built ones, and the icons
-      // and brand marks in public/, which need nothing from it.
+      // The Worker answers everything but files: built ones, and those
+      // in public/, including the crawl policy.
       runWorkerFirst: [
         "/*",
         "!/_next/static/*",
         "!/*/_next/static/*",
         "!/brand/*",
+        "!/robots.txt",
         "!/favicon.ico",
         "!/favicon.png",
         "!/apple-touch-icon.png",
