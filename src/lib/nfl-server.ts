@@ -13,6 +13,7 @@ import {
   FOOTBALL_TAG,
   footballCacheEntry,
   footballCachePolicy,
+  gameSeason,
 } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
 import { cached, cachedBySettled } from "./football/data-cache";
@@ -125,12 +126,6 @@ const team = cached(
 const requestTeam = cache(team);
 export async function getTeamProfile(id: string, season?: number) {
   return missingAs(requestTeam(footballTeamId(id), await seasonArg(season)), null);
-}
-/** A game id leads with its season (2026_14_ATL_CLE). Any other id is read as
- * the latest season's, which is refreshed soonest. */
-function gameSeason(id: string) {
-  const season = Number(/^(\d{4})_/.exec(id)?.[1]);
-  return season >= 1920 && season <= new Date().getUTCFullYear() ? season : undefined;
 }
 const game = cached(
   "nfl:game",
