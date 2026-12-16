@@ -4,7 +4,7 @@ An NFL and college football statistics explorer built with React and Convex, ser
 
 ## Development
 
-Use Bun, and the Node.js in `.node-version`: `cf` and `vp` (Vite+, which also runs the tests) run on it.
+Use Bun and the Node.js version in `.node-version`.
 
 ```sh
 bun install
@@ -16,9 +16,11 @@ bun run check        # formatting, lint, types and the offline test suites
 bun run deploy       # cf deploy by hand
 ```
 
-A push to `master` builds and deploys to counter-culture.cc. `cloudflare.config.ts` is the whole deployment, and no tracked file holds a setting. Cached data lives in the Worker's memory. `CRON_SECRET` is a Worker secret (`.dev.vars` locally). The backend address, `NEXT_PUBLIC_CONVEX_URL`, is compiled in: a build variable on Cloudflare; by hand the shell's value wins, then `.env.production.local`, then `.env.local`.
+Pushing to `master` deploys to counter-culture.cc. `cloudflare.config.ts` is the whole deployment, and no tracked file holds a setting. Cached data lives in the Worker's memory. `CRON_SECRET` is a Worker secret (`.dev.vars` locally). The backend address, `NEXT_PUBLIC_CONVEX_URL`, is compiled in: a build variable on Cloudflare; by hand the shell's value wins, then `.env.production.local`, then `.env.local`.
 
-The test suites use synthetic data and reach no deployment. `package.json` lists the single-suite scripts and the `data:*` operator commands.
+Tests run offline with synthetic data. See `package.json` for suites and `data:*` commands.
+
+Codex reviews ready PRs. After pushing changes, comment `@codex review` from your linked GitHub account.
 
 ## What the checks cannot see
 
