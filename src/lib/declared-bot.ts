@@ -12,3 +12,27 @@ const DEVICE = /\bcubot\b/gi;
 
 export const declaredBot = (userAgent: string | null): boolean =>
   userAgent !== null && DECLARED.test(userAgent.replace(DEVICE, ""));
+
+/** The December crawl claimed to be mobile Chrome but requested one detail
+ * page after another without the headers Chrome sends on navigation. Check
+ * the original Worker request, where Cloudflare supplies the HTTP version. */
+export function footballCrawler(request: Request): boolean {
+  const { headers } = request;
+  return (
+    request.method === "GET" &&
+    request.cf?.httpProtocol === "HTTP/1.1" &&
+    headers.get("accept") === "*/*" &&
+    !headers.has("accept-language") &&
+    !headers.has("sec-fetch-mode") &&
+    !headers.has("rsc") &&
+    /Chrome\/\d+[.\d]* Mobile Safari\//.test(headers.get("user-agent") ?? "") &&
+    /^\/(college|nfl)\/(teams|players|games)\/[^/]+$/.test(new URL(request.url).pathname)
+  );
+}
+
+export function refuseBot() {
+  return new Response("Automated clients are not served. See /robots.txt.\n", {
+    status: 403,
+    headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" },
+  });
+}

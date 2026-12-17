@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { declaredBot } from "../../src/lib/declared-bot";
+import { declaredBot, footballCrawler } from "../../src/lib/declared-bot";
 import { config, proxy } from "../../src/proxy";
 
 const from = (userAgent?: string) =>
@@ -40,6 +40,40 @@ test("a declared bot is refused and a browser passes through", async () => {
   expect(refused?.headers.get("cache-control")).toBe("no-store");
   expect(proxy(from("Mozilla/5.0 Safari/605.1.15"))).toBeUndefined();
   expect(proxy(from())).toBeUndefined();
+});
+
+test("the mobile Chrome crawl is confined to football detail reads", () => {
+  const crawl = (path: string, headers = {}, httpProtocol = "HTTP/1.1", method = "GET") =>
+    footballCrawler(
+      Object.assign(
+        new Request(`https://site.example${path}`, {
+          method,
+          headers: {
+            "user-agent":
+              "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+            accept: "*/*",
+            ...headers,
+          },
+        }),
+        { cf: { httpProtocol } },
+      ),
+    );
+
+  const team = "/college/teams/2405?season=2025";
+  for (const path of [team, "/college/games/401858263", "/nfl/players/00-0039289"])
+    expect(crawl(path)).toBe(true);
+  for (const path of ["/api/nfl/players/00-0039289", "/nfl/teams", "/robots.txt", "/"])
+    expect(crawl(path)).toBe(false);
+  for (const headers of [
+    { accept: "text/html" },
+    { "accept-language": "en" },
+    { "sec-fetch-mode": "navigate" },
+    { rsc: "1" },
+    { "user-agent": "Mozilla/5.0 Safari/605.1.15" },
+  ])
+    expect(crawl(team, headers)).toBe(false);
+  expect(crawl(team, {}, "HTTP/2")).toBe(false);
+  expect(crawl(team, {}, "HTTP/1.1", "POST")).toBe(false);
 });
 
 test("robots.txt and static files are outside the check", () => {
