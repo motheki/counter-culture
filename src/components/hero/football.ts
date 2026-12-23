@@ -248,19 +248,26 @@ export async function createFootball(canvas: HTMLCanvasElement): Promise<Footbal
   const stripeGrain = keep(grain.clone());
   stripeGrain.repeat.set(6, 0.46);
 
+  const leatherBase = {
+    map: leatherMap,
+    normalMap: grain,
+    normalScale: new Vector2(0.85, 0.85),
+    roughness: 0.56,
+    emissive: "#383533",
+  };
+  // Choose before shader warmup. Touch-first devices keep the grain and
+  // lighting but skip the extra sheen and clearcoat layers.
   const leather = keep(
-    new MeshPhysicalMaterial({
-      map: leatherMap,
-      normalMap: grain,
-      normalScale: new Vector2(0.85, 0.85),
-      roughness: 0.56,
-      emissive: "#383533",
-      sheen: 0.55,
-      sheenRoughness: 0.5,
-      sheenColor: new Color("#c98a5c"),
-      clearcoat: 0.14,
-      clearcoatRoughness: 0.5,
-    }),
+    window.matchMedia("(pointer: coarse)").matches
+      ? new MeshStandardMaterial(leatherBase)
+      : new MeshPhysicalMaterial({
+          ...leatherBase,
+          sheen: 0.55,
+          sheenRoughness: 0.5,
+          sheenColor: new Color("#c98a5c"),
+          clearcoat: 0.14,
+          clearcoatRoughness: 0.5,
+        }),
   );
   const paint = keep(
     new MeshStandardMaterial({
@@ -408,9 +415,7 @@ export async function createFootball(canvas: HTMLCanvasElement): Promise<Footbal
       draw(frame);
     },
     resize(size, pixelRatio) {
-      // Twice the pixels across is four times the shading, and past that the eye gains nothing.
-      renderer.setPixelRatio(Math.min(2, pixelRatio));
-      renderer.setSize(size, size, false);
+      renderer.setDrawingBufferSize(size, size, pixelRatio);
     },
     setDark(dark) {
       const room = dark ? ROOM.dark : ROOM.light;

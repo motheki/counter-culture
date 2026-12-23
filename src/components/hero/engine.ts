@@ -1,4 +1,5 @@
 import type { BallFrame, Football } from "@/components/hero/football";
+import { createFrameBudget } from "@/components/hero/quality";
 import {
   CANVAS_PER_LENGTH,
   ORBIT_SEATS,
@@ -72,6 +73,8 @@ export function createHeroEngine(elements: {
   let disposed = false;
   let frame = 0;
   let last = 0;
+  const budget = createFrameBudget();
+  let activeUntil = 0;
 
   // Measured from the page, not per frame.
   let layouts: { all: Layout; league: Layout } | null = null;
@@ -146,7 +149,7 @@ export function createHeroEngine(elements: {
       canvasSize = size;
       pixelRatio = ratio;
       ball.style.width = ball.style.height = `${size}px`;
-      football?.resize(size, ratio);
+      football?.resize(size, budget.ratio(ratio));
     }
     // A seat the stylesheet hides (a phone shows four) takes no place on the ring.
     active = (cards?.seats() ?? []).map((seat) => !!seat && seat.offsetParent !== null);
@@ -155,7 +158,7 @@ export function createHeroEngine(elements: {
       nfl: scope.querySelector('[data-hero-chapter="nfl"]'),
       college: scope.querySelector('[data-hero-chapter="college"]'),
     };
-    wake();
+    interact();
   }
 
   function update(dt: number, snap: boolean) {
@@ -204,7 +207,7 @@ export function createHeroEngine(elements: {
     const centerY = rect.top + place.y;
     const offsetX = (pointer.x - centerX) / place.length;
     const offsetY = (pointer.y - centerY) / place.length;
-    const near = pointer.on && !snap ? 1 - smoothstep(0.7, 2.2, Math.hypot(offsetX, offsetY)) : 0;
+    const near = pointer.on && moving ? 1 - smoothstep(0.7, 2.2, Math.hypot(offsetX, offsetY)) : 0;
     const sweep = dt > 0 ? (pointer.x - pointer.lastX) / dt : 0;
     pointer.lastX = pointer.x;
     if (!snap) {
@@ -307,31 +310,56 @@ export function createHeroEngine(elements: {
   function tick(now: number) {
     frame = 0;
     if (disposed) return;
+    if (!onScreen || document.hidden) {
+      last = 0;
+      return;
+    }
     const snap = reducedQuery.matches;
     // A window dragged to another screen changes density without changing size.
     if ((window.devicePixelRatio || 1) !== pixelRatio) measure();
-    const dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
+    const idle =
+      !snap &&
+      !paused &&
+      last > 0 &&
+      now > activeUntil &&
+      (!football || reveal > 0.99) &&
+      Math.abs(flick) < 0.1 &&
+      Math.abs(tumbleTo - tumble) < 0.01;
+    if (!budget.due(now, idle)) {
+      wake();
+      return;
+    }
+    const elapsed = last ? now - last : 0;
+    if (football && budget.sample(snap || paused ? 0 : elapsed, idle, pixelRatio)) {
+      football.resize(canvasSize, budget.ratio(pixelRatio));
+    }
     last = now;
-    const settled = update(dt, snap);
+    const settled = update(Math.min(elapsed / 1000, 0.1), snap);
     // With reduced motion every frame is drawn once, on demand. Otherwise the
     // loop runs while the scene is on screen and something is still moving.
     // `wake` asks for one frame however often it is called, so a measurement
     // taken above, which wakes the clock too, cannot start a second loop.
-    if (snap || settled || !onScreen || document.hidden) last = 0;
+    if (snap || settled) last = 0;
     else wake();
   }
   function wake() {
     if (!frame && !disposed) frame = requestAnimationFrame(tick);
+  }
+  function interact() {
+    activeUntil = performance.now() + 500;
+    wake();
   }
 
   const onPointer = (event: PointerEvent) => {
     pointer.on = event.pointerType === "mouse";
     pointer.x = event.clientX;
     pointer.y = event.clientY;
-    if (paused) wake();
+    if (paused || reducedQuery.matches) pointer.lastX = pointer.x;
+    else interact();
   };
   const onLeave = () => {
     pointer.on = false;
+    if (!paused && !reducedQuery.matches) interact();
   };
   // Holding the pointer over a card stops the ring so the card can be read and followed.
   const onOver = (event: PointerEvent) => {
@@ -356,7 +384,7 @@ export function createHeroEngine(elements: {
     { rootMargin: "80px" },
   );
   watch.observe(stage);
-  window.addEventListener("scroll", wake, { passive: true });
+  window.addEventListener("scroll", interact, { passive: true });
   window.addEventListener("pointermove", onPointer, { passive: true });
   document.addEventListener("pointerleave", onLeave);
   document.addEventListener("visibilitychange", wake);
@@ -371,9 +399,9 @@ export function createHeroEngine(elements: {
       football = next;
       if (next) {
         next.setDark(darkQuery.matches);
-        if (canvasSize) next.resize(canvasSize, pixelRatio);
+        if (canvasSize) next.resize(canvasSize, budget.ratio(pixelRatio));
       }
-      wake();
+      interact();
     },
     setCards(next) {
       cards = next;
@@ -384,14 +412,14 @@ export function createHeroEngine(elements: {
     },
     setPaused(next) {
       paused = next;
-      wake();
+      interact();
     },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
       resize.disconnect();
       watch.disconnect();
-      window.removeEventListener("scroll", wake);
+      window.removeEventListener("scroll", interact);
       window.removeEventListener("pointermove", onPointer);
       document.removeEventListener("pointerleave", onLeave);
       document.removeEventListener("visibilitychange", wake);
