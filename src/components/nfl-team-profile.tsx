@@ -99,7 +99,7 @@ export function NflTeamProfile({
   leagueGames,
   chart,
 }: {
-  profile: TeamProfile;
+  profile: Omit<TeamProfile, "sources">;
   teams: NflTeam[];
   seasons: number[];
   asOfDate?: string;

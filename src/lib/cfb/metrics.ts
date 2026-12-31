@@ -547,6 +547,10 @@ export const CFB_GROUPS = [
 ] as const;
 export type CfbGroup = (typeof CFB_GROUPS)[number];
 
+export function isCfbGroup(value: unknown): value is CfbGroup {
+  return CFB_GROUPS.some((group) => group === value);
+}
+
 export const CFB_GROUP_LABELS: Record<CfbGroup, { singular: string; plural: string }> = {
   QB: { singular: "Quarterback", plural: "quarterbacks" },
   RB: { singular: "Running back", plural: "running backs" },
@@ -963,6 +967,9 @@ const AXES = {
 
 export type CfbAxisKey = keyof typeof AXES;
 export const CFB_AXES: Record<CfbAxisKey, CfbAxisDefinition> = AXES;
+export function isCfbAxisKey(key: string): key is CfbAxisKey {
+  return Object.hasOwn(CFB_AXES, key);
+}
 
 const A = AXES;
 const receiverAxes = [A.recG, A.recYdsG, A.ypr, A.recTd, A.longRec];

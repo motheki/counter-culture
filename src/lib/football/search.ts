@@ -27,6 +27,10 @@ export type Suggestion = {
 export type SuggestResponse = { query: string; suggestions: Suggestion[] };
 export type SuggestInput = { q: string; league: SuggestLeague; limit: number };
 
+export function isSuggestLeague(value: unknown): value is SuggestLeague {
+  return SUGGEST_LEAGUES.some((league) => league === value);
+}
+
 /** Case-, diacritic- and punctuation-insensitive text: "A.J. Brown" and
  * "aj brown" both become "aj brown"; "Ja'Marr" becomes "jamarr". */
 export function normalizeSearchText(text: string): string {
@@ -53,7 +57,7 @@ export function parseSuggestParams(params: URLSearchParams): SuggestInput {
   const q = (params.get("q") ?? "").replace(/\s+/g, " ").trim();
   if (q.length > MAX_SUGGEST_QUERY) throw invalid();
   const league = params.get("league") ?? "all";
-  if (!(SUGGEST_LEAGUES as readonly string[]).includes(league)) throw invalid();
+  if (!isSuggestLeague(league)) throw invalid();
   const rawLimit = params.get("limit");
   let limit = DEFAULT_SUGGEST_LIMIT;
   if (rawLimit !== null) {
@@ -61,5 +65,5 @@ export function parseSuggestParams(params: URLSearchParams): SuggestInput {
     limit = Number(rawLimit);
     if (limit < 1 || limit > MAX_SUGGEST_LIMIT) throw invalid();
   }
-  return { q, league: league as SuggestLeague, limit };
+  return { q, league, limit };
 }

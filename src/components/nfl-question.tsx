@@ -17,8 +17,8 @@ import {
 } from "@ui-sdk/react/combobox";
 import { formatStat, statKind } from "@/lib/format";
 import { QUESTION_METRICS, QUESTION_EXAMPLES } from "@/lib/nfl-question-catalog";
-import { isNflQuestionResult } from "@/lib/nfl-question-types";
-import type { NflQuestionResult } from "@/lib/nfl-question-types";
+import { isNflQuestionResult, type PublicQuestionResult } from "@/lib/nfl-question-types";
+import { isRecord } from "@/lib/nflread";
 import { playerHref } from "@/components/nfl-ui";
 import { InfoTip } from "@/components/layout/info-tip";
 import { Badge } from "@/components/ui/badge";
@@ -123,7 +123,7 @@ function StatisticPicker({
 
 export function NflQuestion({ season }: { season?: number }) {
   const [question, setQuestion] = useState("");
-  const [result, setResult] = useState<NflQuestionResult | null>(null);
+  const [result, setResult] = useState<PublicQuestionResult | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -148,13 +148,13 @@ export function NflQuestion({ season }: { season?: number }) {
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
         headers: { Accept: "application/json" },
       });
-      const data = (await response.json()) as { message?: unknown } | null;
+      const data: unknown = await response.json();
       if (controller.signal.aborted) return;
       if (!response.ok) {
         if (response.status === 400) {
           setInvalid(true);
           setError(
-            typeof data?.message === "string"
+            isRecord(data) && typeof data.message === "string"
               ? data.message
               : "Try a player name, a leaderboard, or two players and one statistic.",
           );
@@ -163,7 +163,7 @@ export function NflQuestion({ season }: { season?: number }) {
         throw new Error("Question unavailable");
       }
       if (!isNflQuestionResult(data)) throw new Error("Invalid answer");
-      setResult(data as NflQuestionResult);
+      setResult(data);
     } catch {
       if (!controller.signal.aborted) setError("Statistics are temporarily unavailable.");
     } finally {
@@ -287,7 +287,7 @@ export function NflQuestion({ season }: { season?: number }) {
   );
 }
 
-export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
+export function QuestionAnswer({ result }: { result: PublicQuestionResult }) {
   const kind = statKind(result.metric.key, result.metric.label);
   const max = Math.max(0, ...result.rows.map((row) => Math.abs(row.value)));
   const seasons = new Set(result.rows.map((row) => row.season ?? result.season));
@@ -304,7 +304,7 @@ export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
         {result.explanation && <InfoTip label="About this answer">{result.explanation}</InfoTip>}
       </div>
       {result.kind === "players" ? (
-        result.matches?.length ? (
+        result.matches.length ? (
           <ul className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
             {result.matches.map((player) => (
               <li key={`${player.playerId}-${player.season}`} className="border-b dotted-edge">

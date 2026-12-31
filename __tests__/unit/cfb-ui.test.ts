@@ -86,6 +86,25 @@ describe("college statistic columns", () => {
     expect(total.rushing).toEqual({ att: 15, yds: 90, td: 1, long: 35 });
     expect(total.passing).toBeUndefined();
   });
+  test("sparse totals and reconstructed rates keep zero distinct from an unknown", () => {
+    const total = sumStats([
+      { rushing: { att: 1, yds: 0, td: null, long: 0 } },
+      { rushing: { att: null, yds: null, td: NaN, long: -2 } },
+      { passing: { cmp: null, att: null, yds: Infinity, td: null, int: null } },
+    ]);
+    expect(total).toEqual({ rushing: { att: 1, yds: 0, td: null, long: 0 } });
+    const get = cfbLookup(total);
+    expect(get("rushing.yds.extra")).toBeNull();
+    expect(get("constructor.name")).toBeNull();
+    const invalid = cfbLookup({ rushing: { att: 1, yds: Infinity, td: null, long: null } });
+    expect(cfbStat("rushing.ypc").column.value(invalid)).toBeNull();
+    // A plain lookup has to reconstruct the stat line before calculating rates.
+    expect(cfbStat("rushing.ypc").column.value((key) => get(key))).toBe(0);
+    expect(cfbStat("passing.pct").column.value((key) => get(key))).toBeNull();
+    expect(lineStats("constructor")).toEqual(lineStats(null));
+    expect(keyStats("toString")).toEqual([]);
+    expect(categoriesFor("__proto__", [get]).map((c) => c.id)).toEqual(["rushing"]);
+  });
   test("groups pick their own lines, key stats and categories first", () => {
     expect(lineStats("QB").map((r) => r.column.id)).toContain("passing.rtg");
     expect(lineStats(null).map((r) => r.column.id)).toContain("defense.tackles");

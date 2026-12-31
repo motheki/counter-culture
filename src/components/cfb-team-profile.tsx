@@ -48,7 +48,7 @@ import { cfpRound, fcsRound } from "@/components/college/playoffs";
 import { BOARD_GRID, CfbLeaderBoard } from "@/components/college/leader-board";
 import { cfbLookup, lineStats } from "@/components/college/stat-columns";
 import { formatCount, formatAverage, MISSING } from "@/lib/format";
-import { CFB_GROUP_LABELS, CFB_GROUPS, ratio, type CfbGroup } from "@/lib/cfb/metrics";
+import { CFB_GROUP_LABELS, CFB_GROUPS, isCfbGroup, ratio } from "@/lib/cfb/metrics";
 import type { CfbRecord, CfbRosterPlayer, CfbScheduleGame, CfbTeamProfile } from "@/lib/cfb-types";
 
 const VIEW_ICONS = {
@@ -74,7 +74,7 @@ const total =
   (get: Lookup): number | null =>
     get(key);
 const column = (
-  id: keyof Totals | string,
+  id: keyof Totals | "third",
   abbr: string,
   label: string,
   value: (get: Lookup) => number | null,
@@ -114,8 +114,9 @@ const TEAM_CATEGORIES: StatCategory[] = [
   },
 ];
 function totalsLookup(totals: Totals): Lookup {
+  const fields: Readonly<Record<string, number | null | undefined>> = totals;
   return (key) => {
-    const value = (totals as Record<string, unknown>)[key];
+    const value = fields[key];
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   };
 }
@@ -198,7 +199,7 @@ function ScheduleList({
 }
 
 const groupOrder = (group: string | null) => {
-  const index = (CFB_GROUPS as readonly string[]).indexOf(group ?? "");
+  const index = CFB_GROUPS.findIndex((id) => id === group);
   return index < 0 ? CFB_GROUPS.length : index;
 };
 export function orderRoster(roster: CfbRosterPlayer[]): CfbRosterPlayer[] {
@@ -254,7 +255,7 @@ function Roster({
       get: cfbLookup(player.stats),
       player,
     }));
-    const label = id === "OTHER" ? "Other" : (CFB_GROUP_LABELS[id as CfbGroup]?.singular ?? id);
+    const label = isCfbGroup(id) ? CFB_GROUP_LABELS[id].singular : id === "OTHER" ? "Other" : id;
     return {
       id,
       label: id === "OTHER" ? "Other" : id,

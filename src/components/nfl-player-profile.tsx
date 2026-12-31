@@ -91,7 +91,7 @@ export function NflPlayerProfile({
   peers,
   chart,
 }: {
-  profile: PlayerProfile;
+  profile: Omit<PlayerProfile, "sources" | "careerRecord">;
   teams: NflTeam[];
   asOfDate?: string;
   /** Same-position distributions for the selected season; absent when unranked. */

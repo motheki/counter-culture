@@ -1,3 +1,5 @@
+import { isFootballId } from "./football/ids";
+import { isPublicSourceList, isRecord, type PublicData } from "./nflread";
 import type { NflSource } from "./nfl-types";
 
 export interface QuestionPlayerMatch {
@@ -8,70 +10,76 @@ export interface QuestionPlayerMatch {
   season: number;
 }
 
-export interface NflQuestionResult {
-  kind?: "statistics" | "players";
+type PlayerFields = Omit<QuestionPlayerMatch, "season">;
+type QuestionRow = PlayerFields & { season?: number; value: number; rank: number };
+
+export type NflQuestionResult = {
   scope?: string;
-  matches?: QuestionPlayerMatch[];
   title: string;
   season: number;
   metric: { key: string; label: string };
-  rows: {
-    season?: number;
-    playerId: string;
-    name: string;
-    team: string | null;
-    position: string;
-    value: number;
-    rank: number;
-  }[];
   explanation: string;
   sources: NflSource[];
-}
+} & (
+  | { kind: "players"; matches: QuestionPlayerMatch[]; rows: [] }
+  | { kind?: "statistics"; matches?: []; rows: QuestionRow[] }
+);
 
-/** Bound untrusted JSON before it becomes links or chart data. */
-export function isNflQuestionResult(value: unknown): value is NflQuestionResult {
-  if (!value || typeof value !== "object") return false;
-  const data = value as NflQuestionResult;
-  const safeId = (id: unknown) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
-  const year = (season: unknown) =>
+export type PublicQuestionResult = PublicData<NflQuestionResult>;
+
+function year(season: unknown) {
+  return (
     typeof season === "number" &&
     Number.isInteger(season) &&
     season >= 1920 &&
-    season <= new Date().getUTCFullYear();
+    season <= new Date().getUTCFullYear()
+  );
+}
+
+function playerFields(value: unknown): value is Record<string, unknown> & PlayerFields {
   return (
+    isRecord(value) &&
+    typeof value.playerId === "string" &&
+    isFootballId(value.playerId) &&
+    typeof value.name === "string" &&
+    typeof value.position === "string" &&
+    (value.team === null || typeof value.team === "string")
+  );
+}
+
+function isRow(row: unknown): row is QuestionRow {
+  return (
+    playerFields(row) &&
+    typeof row.value === "number" &&
+    Number.isFinite(row.value) &&
+    typeof row.rank === "number" &&
+    Number.isSafeInteger(row.rank) &&
+    row.rank > 0 &&
+    (row.season === undefined || year(row.season))
+  );
+}
+
+/** Bound untrusted JSON before it becomes links or chart data. */
+export function isNflQuestionResult(data: unknown): data is PublicQuestionResult {
+  return (
+    isRecord(data) &&
     typeof data.title === "string" &&
     year(data.season) &&
-    typeof data.metric?.key === "string" &&
+    isRecord(data.metric) &&
+    typeof data.metric.key === "string" &&
     typeof data.metric.label === "string" &&
     typeof data.explanation === "string" &&
-    Array.isArray(data.sources) &&
+    isPublicSourceList(data.sources) &&
     (data.scope === undefined || typeof data.scope === "string") &&
-    (data.kind === undefined || data.kind === "players" || data.kind === "statistics") &&
     Array.isArray(data.rows) &&
     data.rows.length <= 50 &&
-    data.rows.every(
-      (row) =>
-        row &&
-        safeId(row.playerId) &&
-        typeof row.name === "string" &&
-        (row.team === null || typeof row.team === "string") &&
-        typeof row.position === "string" &&
-        Number.isFinite(row.value) &&
-        Number.isInteger(row.rank) &&
-        row.rank > 0 &&
-        (row.season === undefined || year(row.season)),
-    ) &&
-    (data.matches === undefined ||
-      (Array.isArray(data.matches) &&
+    data.rows.every(isRow) &&
+    (data.kind === "players"
+      ? data.rows.length === 0 &&
+        Array.isArray(data.matches) &&
         data.matches.length <= 36 &&
-        data.matches.every(
-          (player) =>
-            player &&
-            safeId(player.playerId) &&
-            typeof player.name === "string" &&
-            typeof player.position === "string" &&
-            (player.team === null || typeof player.team === "string") &&
-            year(player.season),
-        )))
+        data.matches.every((player) => playerFields(player) && year(player.season))
+      : (data.kind === undefined || data.kind === "statistics") &&
+        (data.matches === undefined || (Array.isArray(data.matches) && data.matches.length === 0)))
   );
 }

@@ -28,7 +28,7 @@ export default function CollegePlayersPage(props: Props) {
   const teams = new Map(
     fbs.map((entry) => [entry.teamId, { abbreviation: entry.abbreviation, logo: entry.logo }]),
   );
-  const groups = [...LISTED, ...(group && !LISTED.includes(group as CfbGroup) ? [group] : [])];
+  const groups = [...LISTED, ...(group && !LISTED.includes(group) ? [group] : [])];
   return (
     <div data-testid="cfb-players-content" className="flex flex-col gap-4">
       <PageHeader title={title} meta={<span>{season} season · FBS</span>} />
@@ -52,7 +52,7 @@ export default function CollegePlayersPage(props: Props) {
           page={listing.page}
           hasMore={listing.hasMore}
           teams={teams}
-          params={{ group, team }}
+          team={team}
         />
       ) : null}
       <CfbNote>

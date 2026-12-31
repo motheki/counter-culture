@@ -284,7 +284,7 @@ export function NflGameProfile({
   insights,
   colors,
 }: {
-  profile: GameProfile;
+  profile: Omit<GameProfile, "sources">;
   /** Chart colors for the two clubs; the neutral pair without them. */
   colors?: MatchupColors | null;
   /** Win probability and betting panels, streamed separately. */

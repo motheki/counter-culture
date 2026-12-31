@@ -1,4 +1,10 @@
-import { CFB_STAT_TABLES, type CfbCategory, type CfbGroup, type CfbStats } from "@/lib/cfb/metrics";
+import {
+  CFB_STAT_TABLES,
+  isCfbGroup,
+  type CfbCategory,
+  type CfbGroup,
+  type CfbStats,
+} from "@/lib/cfb/metrics";
 import { cfbStatKind } from "@/lib/format";
 import type {
   CategoryId,
@@ -27,65 +33,89 @@ const MERGE: Record<CfbCategory, { id: CategoryId; label: string; prefix?: strin
   puntReturns: { id: "returns", label: "Returns", prefix: "PR" },
 };
 
-const FIELDS: Record<CfbCategory, string[]> = {
-  passing: ["cmp", "att", "yds", "td", "int"],
-  rushing: ["att", "yds", "td", "long"],
-  receiving: ["rec", "yds", "td", "long"],
-  defense: ["tackles", "solo", "sacks", "tfl", "pd", "hurries", "td"],
-  interceptions: ["int", "yds", "td"],
-  fumbles: ["fum", "lost", "rec"],
-  kicking: ["fgm", "fga", "long", "xpm", "xpa", "pts"],
-  punting: ["punts", "yds", "long", "in20", "tb"],
-  kickReturns: ["ret", "yds", "td", "long"],
-  puntReturns: ["ret", "yds", "td", "long"],
-};
-const CATEGORIES = Object.keys(FIELDS) as CfbCategory[];
+function isCategory(key: string): key is CfbCategory {
+  return Object.hasOwn(MERGE, key);
+}
+
+function finite(value: number | null | undefined) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function observed(stats: CfbStats | null | undefined, category: CfbCategory, field: string) {
+  const line: Readonly<Record<string, number | null | undefined>> | undefined = stats?.[category];
+  return finite(line?.[field]);
+}
 
 /** A lookup over one stat line: `get("passing.yds")`. */
 export function cfbLookup(stats: CfbStats | null | undefined): Lookup {
   const get: Lookup = (key) => {
-    const [category, field] = key.split(".") as [CfbCategory, string];
-    const value = (stats?.[category] as Record<string, number | null> | undefined)?.[field];
-    return typeof value === "number" && Number.isFinite(value) ? value : null;
+    const [category, field, extra] = key.split(".");
+    if (!isCategory(category) || !field || extra !== undefined) return null;
+    return observed(stats, category, field);
   };
   if (stats) rebuilt.set(get, stats);
   return get;
 }
+
+/** Both reconstruction and aggregation must cover every field, but a category
+ * without an observation stays absent. */
+function buildStats(read: (category: CfbCategory, field: string) => number | null): CfbStats {
+  const stats: CfbStats = {
+    passing: { cmp: null, att: null, yds: null, td: null, int: null },
+    rushing: { att: null, yds: null, td: null, long: null },
+    receiving: { rec: null, yds: null, td: null, long: null },
+    defense: {
+      tackles: null,
+      solo: null,
+      sacks: null,
+      tfl: null,
+      pd: null,
+      hurries: null,
+      td: null,
+    },
+    interceptions: { int: null, yds: null, td: null },
+    fumbles: { fum: null, lost: null, rec: null },
+    kicking: { fgm: null, fga: null, long: null, xpm: null, xpa: null, pts: null },
+    punting: { punts: null, yds: null, long: null, in20: null, tb: null },
+    kickReturns: { ret: null, yds: null, td: null, long: null },
+    puntReturns: { ret: null, yds: null, td: null, long: null },
+  } satisfies Required<CfbStats>;
+  for (const category of Object.keys(stats)) {
+    if (!isCategory(category)) continue;
+    const line: Record<string, number | null> | undefined = stats[category];
+    if (!line) continue;
+    let seen = false;
+    for (const field of Object.keys(line)) {
+      const value = read(category, field);
+      if (value === null || !Number.isFinite(value)) continue;
+      line[field] = value;
+      seen = true;
+    }
+    if (!seen) delete stats[category];
+  }
+  return stats;
+}
+
 const rebuilt = new WeakMap<Lookup, CfbStats>();
 function statsOf(get: Lookup): CfbStats {
   const known = rebuilt.get(get);
   if (known) return known;
-  const stats: Record<string, Record<string, number | null>> = {};
-  for (const category of CATEGORIES) {
-    const line = Object.fromEntries(
-      FIELDS[category].map((field) => [field, get(`${category}.${field}`)]),
-    );
-    if (Object.values(line).some((value) => value !== null)) stats[category] = line;
-  }
-  const result = stats as CfbStats;
+  const result = buildStats((category, field) => get(`${category}.${field}`));
   rebuilt.set(get, result);
   return result;
 }
 
 /** Sums stat lines (career, team totals); longest plays take the maximum. */
 export function sumStats(lines: readonly (CfbStats | null | undefined)[]): CfbStats {
-  const total: Record<string, Record<string, number | null>> = {};
-  for (const category of CATEGORIES) {
-    const line: Record<string, number | null> = {};
-    let seen = false;
-    for (const field of FIELDS[category]) {
-      let value: number | null = null;
-      for (const stats of lines) {
-        const part = (stats?.[category] as Record<string, number | null> | undefined)?.[field];
-        if (typeof part !== "number" || !Number.isFinite(part)) continue;
-        value = value === null ? part : field === "long" ? Math.max(value, part) : value + part;
-      }
-      line[field] = value;
-      if (value !== null) seen = true;
+  return buildStats((category, field) => {
+    let value: number | null = null;
+    for (const stats of lines) {
+      const part = observed(stats, category, field);
+      if (part === null) continue;
+      value = value === null ? part : field === "long" ? Math.max(value, part) : value + part;
     }
-    if (seen) total[category] = line;
-  }
-  return total as CfbStats;
+    return value;
+  });
 }
 
 function columnAbbr(label: string, prefix?: string) {
@@ -148,7 +178,7 @@ for (const table of CFB_STAT_TABLES) {
       label: source.title,
       short: SHORT[id] ?? source.title,
       kind: source.key === "rtg" ? "rating" : cfbStatKind(source.format),
-      value: (get) => source.value(statsOf(get)),
+      value: (get) => finite(source.value(statsOf(get))),
     };
     category.columns.push(column);
     byId.set(id, { category, column });
@@ -247,7 +277,7 @@ const ALL = refs(
 );
 
 export function lineStats(group: string | null | undefined): StatRef[] {
-  return group && group in LINES ? LINES[group as CfbGroup] : ALL;
+  return isCfbGroup(group) ? LINES[group] : ALL;
 }
 
 /** The key-stat strip of a profile header. */
@@ -272,7 +302,7 @@ KEY.TE = KEY.WR;
 KEY.REC = KEY.WR;
 KEY.DEF = KEY.LB;
 export function keyStats(group: string | null | undefined): StatRef[] {
-  return (group && KEY[group as CfbGroup] ? KEY[group as CfbGroup]! : []).map(cfbStat);
+  return isCfbGroup(group) ? (KEY[group] ?? []).map(cfbStat) : [];
 }
 
 const PREFERRED: Partial<Record<CfbGroup, CategoryId[]>> = {
@@ -292,7 +322,10 @@ const PREFERRED: Partial<Record<CfbGroup, CategoryId[]>> = {
 export function categoriesFor(group: string | null | undefined, lookups: Lookup[]): StatCategory[] {
   const recorded = (category: StatCategory) =>
     category.columns.some((column) => lookups.some((get) => column.value(get) !== null));
-  const preferred = (group && PREFERRED[group as CfbGroup]) || [];
-  const first = preferred.map((id) => byCategory.get(id)!).filter(recorded);
+  const preferred = isCfbGroup(group) ? (PREFERRED[group] ?? []) : [];
+  const first = preferred.flatMap((id) => {
+    const category = byCategory.get(id);
+    return category && recorded(category) ? [category] : [];
+  });
   return [...first, ...CFB_CATEGORIES.filter((c) => !preferred.includes(c.id) && recorded(c))];
 }

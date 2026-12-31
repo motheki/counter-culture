@@ -48,7 +48,10 @@ const answer = vi.fn<(question: string, season?: number) => Promise<unknown>>(as
       rank: 1,
     },
   ],
-  sources: [],
+  sources: [
+    { name: "nflverse", url: "https://example.org/input", rows: 20, license: "example" },
+    { name: "nflverse", url: "https://example.org/extra", rows: 10, license: "example" },
+  ],
   explanation: "Test",
 }));
 vi.doMock("../../src/lib/football/memory-cache", () => ({ remember, invalidateTag: invalidate }));
@@ -307,10 +310,27 @@ test("cache keys and question queries are normalized and validated before cache 
       request(`/api/nfl/ask?${new URLSearchParams({ question, season: "2024" })}`),
     );
     expect(result.status).toBe(200);
+    const body: unknown = await result.json();
+    expect(body).toEqual(expect.objectContaining({ sources: [{ name: "nflverse" }] }));
     expect(result.headers.get("cache-control")).toBe(footballCacheControl(2025));
   }
   expect(answer).toHaveBeenCalledWith("patrick mahomes passing yards in 2025", 2025);
   expect(stored).toHaveBeenCalledWith(["nfl:answer"], season2025);
+});
+test("a malformed statistic is never published as a successful response", async () => {
+  answer.mockResolvedValueOnce({
+    kind: "statistics",
+    title: "Test",
+    season: 2025,
+    metric: { key: "passingYards", label: "Passing yards" },
+    rows: [{ playerId: "123", name: "Test", team: null, position: "QB", value: null, rank: 1 }],
+    sources: [],
+    explanation: "Test",
+  });
+  await safeFailure(
+    await ask(request("/api/nfl/ask?question=Passing+yards+leaders&season=2025")),
+    503,
+  );
 });
 test("empty questions and serialized cache errors are never successful cache entries", async () => {
   const empty = {

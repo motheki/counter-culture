@@ -6,15 +6,32 @@ import { Panel } from "@/components/nfl/panel";
 import { GroupedStatTable } from "@/components/nfl/stat-table";
 import { recordedColumns, type Lookup } from "@/components/nfl/stat-columns";
 import { CfbEmpty } from "@/components/cfb-shared";
-import { cfbPlayerHref, cfbSectionHref } from "@/components/cfb-ui";
+import { cfbPlayerHref, cfbSectionHref, isCfbId } from "@/components/cfb-ui";
 import { CfbTeamMark } from "@/components/college/team-mark";
 import { cfbLookup, lineStats } from "@/components/college/stat-columns";
 import { formatCount } from "@/lib/format";
-import { CFB_GROUP_LABELS, type CfbGroup } from "@/lib/cfb/metrics";
+import { CFB_GROUP_LABELS, isCfbGroup, type CfbGroup } from "@/lib/cfb/metrics";
 import type { CfbBrowsePlayer, CfbSearch } from "@/lib/cfb-types";
 import { cn } from "@/lib/utils";
 
 export const BROWSE_PAGE_SIZE = 25;
+export const MAX_BROWSE_PAGE = 40;
+
+/** Validate the whole parameter before using it as a filter. A repeated
+ * parameter arrives as an array and falls back to the unfiltered view. */
+export function parseBrowseFilters(input: { group?: unknown; team?: unknown; page?: unknown }) {
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const rawGroup = text(input.group);
+  const group: CfbGroup | "" = isCfbGroup(rawGroup) ? rawGroup : "";
+  const team = text(input.team);
+  const page = text(input.page);
+  return {
+    group,
+    team: isCfbId(team) ? team : "",
+    page: /^\d+$/.test(page) ? Math.min(MAX_BROWSE_PAGE, Math.max(1, Number(page))) : 1,
+  };
+}
+
 export type TeamIndex = Map<string, { abbreviation: string | null; logo: string | null }>;
 
 type Row = { key: string; get: Lookup; player: CfbBrowsePlayer; rank: number };
@@ -30,16 +47,15 @@ export function CfbPlayersTable({
   page,
   hasMore,
   teams,
-  params,
+  team,
 }: {
   players: CfbBrowsePlayer[];
   season: number;
-  group: string;
+  group: CfbGroup | "";
   page: number;
   hasMore: boolean;
   teams: TeamIndex;
-  /** The current filters, kept by the pager links. */
-  params: Record<string, string>;
+  team: string;
 }) {
   const offset = (page - 1) * BROWSE_PAGE_SIZE;
   const rows: Row[] = players.map((player, index) => ({
@@ -52,20 +68,17 @@ export function CfbPlayersTable({
     lineStats(group || null),
     rows.map((row) => row.get),
   );
-  const label = group ? CFB_GROUP_LABELS[group as CfbGroup].plural : "players";
+  const label = group ? CFB_GROUP_LABELS[group].plural : "players";
   const pageHref = (n: number) =>
     cfbSectionHref("players", season, {
-      ...params,
+      group,
+      team,
       page: n > 1 ? n : undefined,
     });
   return (
     <Panel
       id="player-results"
-      title={
-        group
-          ? CFB_GROUP_LABELS[group as CfbGroup].plural.replace(/^./, (c) => c.toUpperCase())
-          : "Players"
-      }
+      title={label.replace(/^./, (c) => c.toUpperCase())}
       meta={`${season} · by production`}
       info="FBS players with a box-score line, ordered by a season production score that weighs yards, touchdowns, tackles and kicks. Totals include bowls and playoffs."
       infoLabel="About the order"
