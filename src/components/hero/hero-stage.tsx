@@ -30,6 +30,8 @@ export function HeroStage({ children }: { children?: ReactNode }) {
   }));
 
   useEffect(() => {
+    // Keep the browser's WebGL renderer out of the Worker upload.
+    if (import.meta.env.SSR) return;
     const stageElement = stage.current;
     const ballElement = ball.current;
     if (!stageElement || !ballElement) return;
