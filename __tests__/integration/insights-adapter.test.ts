@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { createTestEnv } from "void/testing";
 import { modelInsight } from "../../convex/insights/model";
+import { pageRead } from "../../src/lib/football/memory-cache";
 import { route } from "./route";
 
 // Exercise the real page cache and route. Only the Convex client is replaced.
@@ -34,6 +35,7 @@ beforeEach(() => {
   query.mockResolvedValue({ final: true, stored: old });
 });
 afterEach(() => {
+  vi.useRealTimers();
   delete process.env.NEXT_PUBLIC_CONVEX_URL;
   vi.clearAllMocks();
 });
@@ -75,8 +77,18 @@ test("a final game bypasses cached pregame lines and refreshes once outside the 
 test("a live chart stays visible until the final series is ready", async () => {
   const id = "1006";
   const live = { ...chart, winProbability: chart.winProbability.slice().reverse() };
-  query.mockResolvedValue({ final: true, stored: { ...old, data: live } });
-  expect(await app.run(() => getGameInsights("cfb", id, recent))).toEqual({
+  const stored = { ...old, data: live };
+  const visit = () =>
+    app.run(() => {
+      pageRead.set(true);
+      return getGameInsights("cfb", id, { ...recent, completed: false });
+    });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  query.mockResolvedValueOnce({ final: false, stored }).mockResolvedValue({ final: true, stored });
+  expect(await visit()).toEqual({ final: false, data: live });
+  // The local live result expires before the page's game status catches up.
+  vi.setSystemTime(Date.now() + 301_000);
+  expect(await visit()).toEqual({
     final: true,
     data: live,
     checkUrl: "/api/insights/1006?league=cfb",

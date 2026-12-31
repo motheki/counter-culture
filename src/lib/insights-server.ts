@@ -43,7 +43,12 @@ const insights = cachedBySettled(
     "insights",
     `insights:${league}:${id}`,
   ],
-  { settled: HISTORICAL_CACHE, open: CURRENT_CACHE },
+  // Wait for the storage check at expiry. Only that read knows whether the
+  // page should keep checking for a newly queued series.
+  {
+    settled: { revalidate: HISTORICAL_CACHE.revalidate },
+    open: { revalidate: CURRENT_CACHE.revalidate },
+  },
   // Betting lines alone must not settle a finished game's chart for a day.
   (read) => !read.refreshing && !!read.insights?.final && hasChart(read.insights),
   // A newly final game must miss any cached pregame lines.
