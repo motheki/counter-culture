@@ -59,8 +59,32 @@ describe("typeahead contract (frontend)", () => {
       ],
     });
     expect(await fetchSuggestions("tom", "all")).toEqual([suggestion]);
-    expect(isSuggestion({ ...suggestion, href: "/college/teams/1" })).toBe(true);
+    const college = {
+      ...suggestion,
+      id: "1",
+      kind: "team",
+      league: "college",
+      href: "/college/teams/1",
+    };
+    expect(isSuggestion(college)).toBe(true);
+    expect(isSuggestion({ ...suggestion, href: college.href })).toBe(false);
+    expect(isSuggestion({ ...suggestion, href: "/nfl/players/../teams/1" })).toBe(false);
     expect(isSuggestion({ ...suggestion, href: "/sources" })).toBe(false);
+    respond({ query: "tom", suggestions: [college, suggestion] });
+    expect(await fetchSuggestions("tom", "nfl")).toEqual([suggestion]);
+    expect(await fetchSuggestions("tom", "all", { limit: 1 })).toEqual([college]);
+  });
+
+  test("untyped payloads must carry a bounded query and an array of suggestions", async () => {
+    for (const body of [
+      null,
+      [],
+      { query: {}, suggestions: [suggestion] },
+      { query: "t", suggestions: {} },
+    ]) {
+      respond(body);
+      expect(await fetchSuggestions("tom", "all")).toEqual([]);
+    }
   });
 
   test("a missing endpoint, an error status or bad JSON reads as no suggestions", async () => {

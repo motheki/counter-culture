@@ -61,24 +61,60 @@ export function nflErrorResponse(error: unknown): Response {
   );
 }
 
-/** Public responses credit a publisher only: no acquisition URLs, file names or
- * licence notes that would describe how the data is collected. */
-export function publicSources<T>(value: T): T {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
-  const record = value as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const [key, field] of Object.entries(record)) {
-    if (key === "sources" && Array.isArray(field)) {
-      const names = new Set(
-        field.map((source) => {
-          const name = String((source as { name?: unknown })?.name);
-          return /espn/i.test(name) ? "ESPN" : /^nfl\.com$/i.test(name) ? "NFL.com" : "nflverse";
-        }),
-      );
-      out[key] = [...names].map((name) => ({ name }));
-    } else if (field && typeof field === "object" && !Array.isArray(field)) {
-      out[key] = publicSources(field);
-    } else out[key] = field;
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+const PUBLISHERS = ["ESPN", "NFL.com", "nflverse"] as const;
+type Publisher = (typeof PUBLISHERS)[number];
+type PublicSource = { name: Publisher };
+type PublicSources<T> = T extends readonly unknown[] ? PublicSource[] : PublicData<T>;
+
+export function isPublicSourceList(value: unknown): value is PublicSource[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= PUBLISHERS.length &&
+    value.every((source) => isRecord(source) && PUBLISHERS.some((name) => name === source.name))
+  );
+}
+
+/** Preserve the shape of each JSON payload, including optional fields and null results. */
+export type PublicData<T> = T extends object
+  ? { [K in keyof T]: K extends "sources" ? PublicSources<T[K]> : PublicData<T[K]> }
+  : T;
+
+function publishers(sources: readonly unknown[]) {
+  const names = new Set<Publisher>();
+  for (const source of sources) {
+    if (!isRecord(source) || typeof source.name !== "string") continue;
+    const { name } = source;
+    names.add(/espn/i.test(name) ? "ESPN" : /^nfl\.com$/i.test(name) ? "NFL.com" : "nflverse");
   }
-  return out as T;
+  return [...names].map((name) => ({ name }));
+}
+
+/** Public responses credit a publisher only. Copy just the paths that contain
+ * source lists, so large player and game arrays can pass through unchanged. */
+export function publicSources<T>(value: T): PublicData<T>;
+export function publicSources(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    const items: readonly unknown[] = value;
+    let copy: unknown[] | undefined;
+    for (const [index, item] of items.entries()) {
+      const next = publicSources(item);
+      if (next !== item) (copy ??= items.slice())[index] = next;
+    }
+    return copy ?? items;
+  }
+  if (!isRecord(value)) return value;
+  let copy: Record<string, unknown> | undefined;
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
+    const field = value[key];
+    if (field === null || typeof field !== "object") continue;
+    const next =
+      key === "sources" && Array.isArray(field) ? publishers(field) : publicSources(field);
+    if (next !== field) (copy ??= { ...value })[key] = next;
+  }
+  return copy ?? value;
 }

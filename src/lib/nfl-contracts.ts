@@ -1,9 +1,8 @@
 import type { FootballMetric, GamePlaysPage, NflPlayer, PlayerSearchResult } from "./nfl-types";
 import { isPlayCursor, PLAY_PAGE_SIZE } from "./football/plays";
 import { isFootballId } from "./football/ids";
+import { isRecord } from "./nflread";
 
-const record = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 const nullableNumber = (value: unknown) =>
   value === null || (typeof value === "number" && Number.isFinite(value));
 const nullableString = (value: unknown) => value === null || typeof value === "string";
@@ -11,14 +10,14 @@ const nullableString = (value: unknown) => value === null || typeof value === "s
 /** Only bounded play DTOs cross the browser boundary; no storage/chunk metadata. */
 export function isGamePlaysPage(value: unknown): value is GamePlaysPage {
   return (
-    record(value) &&
+    isRecord(value) &&
     typeof value.available === "boolean" &&
     (value.nextCursor === null || isPlayCursor(value.nextCursor)) &&
     Array.isArray(value.plays) &&
     value.plays.length <= PLAY_PAGE_SIZE &&
     value.plays.every(
       (play) =>
-        record(play) &&
+        isRecord(play) &&
         typeof play.id === "string" &&
         play.id.length > 0 &&
         play.id.length <= 120 &&
@@ -36,7 +35,7 @@ export function isGamePlaysPage(value: unknown): value is GamePlaysPage {
 
 export function isFootballMetric(value: unknown): value is FootballMetric {
   return (
-    record(value) &&
+    isRecord(value) &&
     ["category", "key", "label"].every((key) => typeof value[key] === "string") &&
     nullableNumber(value.value) &&
     nullableString(value.displayValue)
@@ -45,7 +44,7 @@ export function isFootballMetric(value: unknown): value is FootballMetric {
 
 function isPlayer(value: unknown): value is NflPlayer {
   return (
-    record(value) &&
+    isRecord(value) &&
     typeof value.id === "string" &&
     isFootballId(value.id) &&
     typeof value.name === "string" &&
@@ -81,7 +80,7 @@ function isPlayer(value: unknown): value is NflPlayer {
 /** Validate the browser boundary before malformed records reach tables/charts. */
 export function isPlayerSearchResult(value: unknown): value is PlayerSearchResult {
   return (
-    record(value) &&
+    isRecord(value) &&
     Array.isArray(value.players) &&
     value.players.length <= 50 &&
     value.players.every(isPlayer) &&

@@ -26,13 +26,13 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
+import { fetchSuggestions, searchPageHref, SUGGEST_DEBOUNCE_MS } from "@/components/search/suggest";
 import {
-  fetchSuggestions,
-  searchPageHref,
-  SUGGEST_DEBOUNCE_MS,
-  SUGGEST_MIN_LENGTH,
+  isSuggestLeague,
+  MAX_SUGGEST_QUERY,
+  MIN_SUGGEST_QUERY,
   type SuggestLeague,
-} from "@/components/search/suggest";
+} from "@/lib/football/search";
 import { SuggestionRow, suggestionValue } from "@/components/search/suggestion-row";
 import { activeLeague } from "@/components/layout/nav-config";
 
@@ -100,7 +100,7 @@ export function SearchPalette() {
   }, []);
 
   useEffect(() => {
-    if (query.trim().length >= SUGGEST_MIN_LENGTH) search(query);
+    if (query.trim().length >= MIN_SUGGEST_QUERY) search(query);
     // A new scope reruns the current text.
   }, [scope, query, search]);
 
@@ -109,7 +109,7 @@ export function SearchPalette() {
     setOpen(false);
   }
   function runSearch() {
-    if (query.trim().length < SUGGEST_MIN_LENGTH) return;
+    if (query.trim().length < MIN_SUGGEST_QUERY) return;
     close();
     void router.visit(searchPageHref(query, scope));
   }
@@ -158,7 +158,7 @@ export function SearchPalette() {
             <CommandInput
               aria-label="Search players and teams"
               placeholder="Search players and teams…"
-              maxLength={64}
+              maxLength={MAX_SUGGEST_QUERY}
               spellCheck={false}
               enterKeyHint="search"
               className="palette-input"
@@ -174,7 +174,7 @@ export function SearchPalette() {
             <SegmentedControl
               aria-label="Search in"
               value={scope}
-              onValueChange={(value) => value && setScope(value as SuggestLeague)}
+              onValueChange={(value) => isSuggestLeague(value) && setScope(value)}
               className="segmented"
             >
               <SegmentedControlIndicator className="segmented-indicator" />
@@ -190,7 +190,7 @@ export function SearchPalette() {
             </SegmentedControl>
             <CommandStatus className="text-xs text-muted-foreground">
               {(state) =>
-                query.trim().length < SUGGEST_MIN_LENGTH
+                query.trim().length < MIN_SUGGEST_QUERY
                   ? ""
                   : state.loading
                     ? "Searching…"
@@ -200,7 +200,7 @@ export function SearchPalette() {
           </div>
           <CommandEmpty className="px-4 pt-2 pb-5 text-sm text-muted-foreground">
             {(state) =>
-              query.trim().length < SUGGEST_MIN_LENGTH
+              query.trim().length < MIN_SUGGEST_QUERY
                 ? "Type at least two letters of a player or team."
                 : state.loading || results.items.length > 0
                   ? null
@@ -208,7 +208,7 @@ export function SearchPalette() {
             }
           </CommandEmpty>
           <CommandList className="palette-list">
-            {query.trim().length >= SUGGEST_MIN_LENGTH &&
+            {query.trim().length >= MIN_SUGGEST_QUERY &&
               results.items.map((suggestion) => (
                 <CommandItem
                   key={suggestionValue(suggestion)}

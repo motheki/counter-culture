@@ -1,9 +1,8 @@
 import { defineHandler, defineHead, type InferProps } from "void";
-import { BROWSE_PAGE_SIZE } from "@/components/cfb-search";
-import { isCfbId } from "@/components/cfb-ui";
+import { BROWSE_PAGE_SIZE, MAX_BROWSE_PAGE, parseBrowseFilters } from "@/components/cfb-search";
 import { getCfbPlayers, getCfbSeasons, getCfbTeams, searchCfb } from "@/lib/cfb-server";
-import { CFB_GROUPS } from "@/lib/cfb/metrics";
-import { unavailable, readSeason, text } from "@/lib/page-data";
+import type { CfbGroup } from "@/lib/cfb/metrics";
+import { unavailable, readSeason, text, value } from "@/lib/page-data";
 
 export const head = defineHead(() => ({
   title: "College players",
@@ -14,8 +13,7 @@ export const head = defineHead(() => ({
     },
   ],
 }));
-const MAX_PAGE = 40;
-async function browse(input: { season?: number; group?: string; teamId?: string }, page: number) {
+async function browse(input: { season?: number; group?: CfbGroup; teamId?: string }, page: number) {
   let cursor: string | undefined;
   for (let n = 1; ; n++) {
     const result = await getCfbPlayers({
@@ -25,7 +23,11 @@ async function browse(input: { season?: number; group?: string; teamId?: string 
     });
     if (!result) return null;
     if (n === page || !result.cursor)
-      return { players: result.players, page: n, hasMore: Boolean(result.cursor) && n < MAX_PAGE };
+      return {
+        players: result.players,
+        page: n,
+        hasMore: Boolean(result.cursor) && n < MAX_BROWSE_PAGE,
+      };
     cursor = result.cursor;
   }
 }
@@ -33,11 +35,11 @@ async function browse(input: { season?: number; group?: string; teamId?: string 
 export const loader = defineHandler(async (c) => {
   const requested = await readSeason(c, "college");
   const q = text(c, "q", 64);
-  const group = (CFB_GROUPS as readonly string[]).includes(text(c, "group", 4))
-    ? text(c, "group", 4)
-    : "";
-  const team = isCfbId(text(c, "team", 12)) ? text(c, "team", 12) : "";
-  const page = Math.min(MAX_PAGE, Math.max(1, Math.floor(Number(text(c, "page", 3))) || 1));
+  const { group, team, page } = parseBrowseFilters({
+    group: value(c, "group"),
+    team: value(c, "team"),
+    page: value(c, "page"),
+  });
   let directory;
   let listing;
   let search;

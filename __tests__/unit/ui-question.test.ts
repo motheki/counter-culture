@@ -3,9 +3,9 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NflQuestion, QuestionAnswer } from "../../src/components/nfl-question";
 import { validId, playerHref } from "../../src/components/nfl-ui";
-import type { NflQuestionResult } from "../../src/lib/nfl-question-types";
+import { isNflQuestionResult, type PublicQuestionResult } from "../../src/lib/nfl-question-types";
 
-const answer: NflQuestionResult = {
+const answer: PublicQuestionResult = {
   title: "Test player receiving yards",
   season: 2023,
   metric: { key: "receivingYards", label: "Receiving yards" },
@@ -24,6 +24,27 @@ const answer: NflQuestionResult = {
 };
 
 describe("football question UI", () => {
+  test("only validated statistic rows and player choices reach the answer", () => {
+    const row = answer.rows[0];
+    const player = { ...row, season: 2023 };
+    const choices = { ...answer, kind: "players", rows: [], matches: [player] };
+    expect(isNflQuestionResult({ ...answer, sources: [{ name: "nflverse" }] })).toBe(true);
+    expect(isNflQuestionResult(choices)).toBe(true);
+    for (const invalid of [
+      null,
+      { ...answer, sources: [null] },
+      { ...answer, metric: ["yards"] },
+      { ...answer, rows: [{ ...row, value: null }] },
+      { ...answer, rows: [{ ...row, value: Infinity }] },
+      { ...answer, rows: [{ ...row, rank: "1" }] },
+      { ...answer, rows: [{ ...row, playerId: "00-123" }] },
+      { ...choices, matches: undefined },
+      { ...choices, matches: [{ ...player, season: null }] },
+      { ...choices, rows: [row] },
+    ])
+      expect(isNflQuestionResult(invalid)).toBe(false);
+  });
+
   test("form communicates bounded question scope and selected season", () => {
     const html = renderToStaticMarkup(h(NflQuestion, { season: 2023 }));
     const labelId = /id="([^"]+)"[^>]*>Your football question<\//.exec(html)?.[1];

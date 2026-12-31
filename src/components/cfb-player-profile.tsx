@@ -30,7 +30,7 @@ import {
   sumStats,
 } from "@/components/college/stat-columns";
 import { formatCfbStat, formatCount, formatStat } from "@/lib/format";
-import { CFB_AXES, CFB_GROUP_LABELS, type CfbAxisKey, type CfbGroup } from "@/lib/cfb/metrics";
+import { CFB_AXES, CFB_GROUP_LABELS, isCfbAxisKey, isCfbGroup } from "@/lib/cfb/metrics";
 import type { SpiderAxis } from "@/lib/football/spider";
 import type { CfbPlayerProfile } from "@/lib/cfb-types";
 
@@ -62,8 +62,8 @@ function meterLabel(label: string) {
 /** Stored percentile axes → chart axes. Unranked axes say why. */
 export function spiderAxes(spider: CfbPlayerProfile["player"]["spider"]): SpiderAxis[] {
   return spider.flatMap((axis) => {
-    const definition = CFB_AXES[axis.key as CfbAxisKey];
-    if (!definition) return [];
+    if (!isCfbAxisKey(axis.key)) return [];
+    const definition = CFB_AXES[axis.key];
     return [
       {
         key: axis.key,
@@ -124,7 +124,7 @@ export function CfbPlayerProfile({
   chart?: ThemeColor | null;
 }) {
   const { player, season, team } = profile;
-  const group = player.group as CfbGroup | null;
+  const group = isCfbGroup(player.group) ? player.group : null;
   const labels = group ? CFB_GROUP_LABELS[group] : undefined;
   const axes = spiderAxes(player.spider);
   const showSpider = Boolean(labels) && axes.some((axis) => axis.display !== "—");

@@ -6,7 +6,11 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { CfbLanding } from "../../src/components/cfb-landing";
 import { CfbLeadersPage, leaderGroups } from "../../src/components/cfb-leaders";
 import { CfbPlayerProfile, spiderAxes } from "../../src/components/cfb-player-profile";
-import { CfbPlayersTable, CfbSearchResults } from "../../src/components/cfb-search";
+import {
+  CfbPlayersTable,
+  CfbSearchResults,
+  parseBrowseFilters,
+} from "../../src/components/cfb-search";
 import { CfbTeamProfile, orderRoster } from "../../src/components/cfb-team-profile";
 import { CfbGameProfile, comparisonRows } from "../../src/components/cfb-game-profile";
 import { CfbNoSeason } from "../../src/components/cfb-empty";
@@ -391,6 +395,7 @@ test("player profile: key stats, percentiles, statistics switch and career", () 
 });
 
 test("unranked axes keep their value and say why; unknown axes are dashes", () => {
+  expect(spiderAxes([{ key: "constructor", value: 0, percentile: null }])).toEqual([]);
   const sparse = spiderAxes(model.players.find((p) => p.playerId === "299")!.spider);
   const completion = sparse.find((axis) => axis.key === "cmpPct")!;
   expect(completion).toMatchObject({ display: "33.3%", percentile: null });
@@ -500,7 +505,7 @@ test("players table: production rank, the group's stat line and page links", () 
       page={2}
       hasMore
       teams={new Map([["1", { abbreviation: "ALP", logo: null }]])}
-      params={{ group: "QB", team: "" }}
+      team=""
     />,
   );
   expect(screen.getByRole("heading", { level: 2, name: "Quarterbacks" })).toBeTruthy();
@@ -515,6 +520,20 @@ test("players table: production rank, the group's stat line and page links", () 
   );
 });
 
+test("the player directory validates full filters before browsing", () => {
+  expect(parseBrowseFilters({ group: " REC ", team: "123456789012", page: "999" })).toEqual({
+    group: "REC",
+    team: "123456789012",
+    page: 40,
+  });
+  for (const input of [
+    { group: "constructor", team: "1234567890123", page: "2e1" },
+    { group: ["QB", "RB"], team: ["1", "2"], page: ["2", "3"] },
+    { group: "QB-extra", team: "1A", page: "2.5" },
+  ])
+    expect(parseBrowseFilters(input)).toEqual({ group: "", team: "", page: 1 });
+});
+
 test("filters navigate and keep the season", async () => {
   render(
     <Routed>
@@ -522,7 +541,7 @@ test("filters navigate and keep the season", async () => {
         <CfbPlayerFilters
           season={2025}
           seasons={[2025, 2024]}
-          group={query.get("group") ?? ""}
+          group={parseBrowseFilters({ group: query.get("group") }).group}
           team={query.get("team") ?? ""}
           groups={[{ value: "QB", label: "QB" }]}
           teams={[{ value: "1", label: "Alpha" }]}

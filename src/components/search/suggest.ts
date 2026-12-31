@@ -1,25 +1,27 @@
-/** Frontend half of the shared typeahead contract (GET /api/search/suggest). */
-export type SuggestLeague = "all" | "nfl" | "college";
-export type Suggestion = {
-  league: "nfl" | "college";
-  kind: "player" | "team";
-  id: string;
-  name: string;
-  detail: string;
-  image: string | null;
-  href: string;
-};
-export type SuggestResponse = { query: string; suggestions: Suggestion[] };
+import {
+  DEFAULT_SUGGEST_LIMIT,
+  MAX_SUGGEST_LIMIT,
+  MAX_SUGGEST_QUERY,
+  MIN_SUGGEST_QUERY,
+  suggestionHref,
+  type SuggestLeague,
+  type Suggestion,
+} from "@/lib/football/search";
+import { isRecord } from "@/lib/nflread";
 
-export const SUGGEST_MIN_LENGTH = 2;
-export const SUGGEST_LIMIT = 8;
+export type { SuggestLeague, Suggestion, SuggestResponse } from "@/lib/football/search";
 export const SUGGEST_DEBOUNCE_MS = 150;
 
-export function suggestUrl(query: string, league: SuggestLeague, limit = SUGGEST_LIMIT): string {
+const boundedLimit = (limit = DEFAULT_SUGGEST_LIMIT) =>
+  Number.isFinite(limit)
+    ? Math.max(1, Math.min(MAX_SUGGEST_LIMIT, Math.trunc(limit)))
+    : DEFAULT_SUGGEST_LIMIT;
+
+export function suggestUrl(query: string, league: SuggestLeague, limit?: number): string {
   const params = new URLSearchParams({
-    q: query.trim().slice(0, 64),
+    q: query.trim().slice(0, MAX_SUGGEST_QUERY),
     league,
-    limit: String(Math.max(1, Math.min(12, Math.trunc(limit)))),
+    limit: String(boundedLimit(limit)),
   });
   return `/api/search/suggest?${params}`;
 }
@@ -27,22 +29,19 @@ export function suggestUrl(query: string, league: SuggestLeague, limit = SUGGEST
 const text = (value: unknown, max = 200): value is string =>
   typeof value === "string" && value.length <= max;
 
-/** Only same-origin paths into a league section are followed. */
-function internalHref(value: unknown): value is string {
-  return text(value, 300) && /^\/(?:nfl|college)\/[\w\-/.%]+(?:\?[\w=&%.-]*)?$/.test(value);
-}
-
-export function isSuggestion(value: unknown): value is Suggestion {
-  if (!value || typeof value !== "object") return false;
-  const s = value as Record<string, unknown>;
+/** Only profile links within a league section are followed. */
+export function isSuggestion(s: unknown): s is Suggestion {
   return (
+    isRecord(s) &&
     (s.league === "nfl" || s.league === "college") &&
     (s.kind === "player" || s.kind === "team") &&
     text(s.id, 64) &&
+    /^[\w-]+$/.test(s.id) &&
     text(s.name) &&
+    s.name.length > 0 &&
     text(s.detail) &&
     (s.image === null || text(s.image, 500)) &&
-    internalHref(s.href)
+    s.href === suggestionHref(s.league, s.kind, s.id)
   );
 }
 
@@ -56,7 +55,7 @@ export async function fetchSuggestions(
   league: SuggestLeague,
   { signal, limit }: { signal?: AbortSignal; limit?: number } = {},
 ): Promise<Suggestion[]> {
-  if (query.trim().length < SUGGEST_MIN_LENGTH) return [];
+  if (query.trim().length < MIN_SUGGEST_QUERY) return [];
   let response: Response;
   try {
     response = await fetch(suggestUrl(query, league, limit), {
@@ -69,19 +68,24 @@ export async function fetchSuggestions(
   }
   if (!response.ok) return [];
   try {
-    const data = (await response.json()) as Partial<SuggestResponse>;
-    return Array.isArray(data.suggestions) ? data.suggestions.filter(isSuggestion) : [];
+    const data: unknown = await response.json();
+    if (!isRecord(data) || !text(data.query, MAX_SUGGEST_QUERY) || !Array.isArray(data.suggestions))
+      return [];
+    const suggestions: unknown[] = data.suggestions;
+    return suggestions
+      .slice(0, boundedLimit(limit))
+      .filter(isSuggestion)
+      .filter((item) => league === "all" || item.league === league);
   } catch (error) {
     if (signal?.aborted) throw error;
     return [];
   }
 }
 
-/** Where Enter goes when no suggestion is highlighted: the league's full search. */
 /** Where Enter goes with no suggestion chosen: the league's player search, or
  * the cross-league results page for the All scope. */
 export function searchPageHref(query: string, league: SuggestLeague): string {
-  const params = new URLSearchParams({ q: query.trim().slice(0, 64) });
+  const params = new URLSearchParams({ q: query.trim().slice(0, MAX_SUGGEST_QUERY) });
   const path =
     league === "college" ? "/college/players" : league === "nfl" ? "/nfl/players" : "/search";
   return `${path}?${params}`;

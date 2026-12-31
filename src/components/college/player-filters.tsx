@@ -3,11 +3,12 @@
 import { useId, useTransition } from "react";
 import { useRouter } from "@void/react";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
+import type { CfbGroup } from "@/lib/cfb/metrics";
 import { cfbSectionHref } from "@/components/cfb-ui";
 
-export type FilterOption = { value: string; label: string };
+export type FilterOption<T extends string = string> = { value: T; label: string };
 
-function Filter({
+function Filter<T extends string>({
   label,
   value,
   onChange,
@@ -15,9 +16,9 @@ function Filter({
   disabled,
 }: {
   label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: FilterOption[];
+  value: T;
+  onChange: (value: T) => void;
+  options: FilterOption<T>[];
   disabled?: boolean;
 }) {
   const id = useId();
@@ -29,7 +30,10 @@ function Filter({
       <FilterSelect
         id={id}
         value={value}
-        onValueChange={onChange}
+        onValueChange={(next) => {
+          const selected = options.find((option) => option.value === next);
+          if (selected) onChange(selected.value);
+        }}
         disabled={disabled}
         className="w-full min-w-0 gap-1 px-2.5 whitespace-nowrap sm:px-3 [&>span]:truncate"
       >
@@ -59,14 +63,14 @@ export function CfbPlayerFilters({
 }: {
   season: number;
   seasons: number[];
-  group: string;
+  group: CfbGroup | "";
   team: string;
-  groups: FilterOption[];
+  groups: FilterOption<CfbGroup>[];
   teams: FilterOption[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const go = (next: { season?: string; group?: string; team?: string }) =>
+  const go = (next: { season?: string; group?: CfbGroup | ""; team?: string }) =>
     startTransition(async () => {
       await router.visit(
         cfbSectionHref("players", Number(next.season ?? season), {
