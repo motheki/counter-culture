@@ -1,7 +1,6 @@
 import { stubGlobal } from "./stub-global";
 import { run } from "./agent-steps";
 import { push, Routed } from "./mocks/navigation";
-import "./mocks/dynamic";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createAgent } from "@ui-sdk/react/agent";
@@ -74,7 +73,9 @@ test("agents can choose filters, page results and navigate seasons", async () =>
   expect(location.search).toContain("position=QB");
   expect(push).not.toHaveBeenCalled();
   await change("Season", "setValue", ["2025"]);
-  expect(push).toHaveBeenCalledWith("/nfl/players?season=2025&position=QB&team=991");
+  expect(push).toHaveBeenCalledWith("/nfl/players?season=2025&position=QB&team=991", {
+    resolveOn: "data",
+  });
 });
 
 test("agents can ask questions and explore any statistic from the leaders page", async () => {

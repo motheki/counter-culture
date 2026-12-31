@@ -1,5 +1,3 @@
-import "server-only";
-import { cache } from "react";
 import { answerConvexQuestion } from "./convex-store";
 import { normalizeQuestionInput } from "./football/question-input";
 import { CROSS_SEASON_TAG, footballCachePolicy, footballCacheTags } from "./football/cache-policy";
@@ -19,10 +17,9 @@ const cachedAnswer = cached(
     return requireFootballResult(result.rows.length || result.matches?.length ? result : null);
   },
 );
-const requestAnswer = cache(cachedAnswer);
 export async function answerNflQuestion(question: string, season?: number) {
   const input = normalizeQuestionInput(question, season);
-  const result = await missingAs(requestAnswer(input), null);
+  const result = await missingAs(cachedAnswer(input), null);
   // Empty answers contain useful backend explanations. Re-read this rare negative
   // result outside the cache rather than persist it or synthesize a different DTO.
   return result ?? answerConvexQuestion(input.question, input.season);

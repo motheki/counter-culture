@@ -1,29 +1,24 @@
 # Counter Culture
 
-An NFL and college football statistics explorer built with React and Convex, served from a Cloudflare Worker by vinext.
+Explore NFL and college football statistics. [Void](https://void.cloud/reference/structure) serves React pages from Cloudflare Workers. Convex supplies the data.
 
 ## Development
 
-Use Bun and the Node.js version in `.node-version`.
+Use Bun and the Node.js version in `.node-version`. Set `NEXT_PUBLIC_CONVEX_URL` in the shell or local `.env`. Only the Worker build reads it. Operator routes require the `CRON_SECRET` Worker secret, set locally in `.env` when needed.
 
 ```sh
-bun install
-bun run dev          # cf dev: the site in the Workers runtime
-bun run build        # cf build: the Worker and its static files
-bunx vp preview      # serve that build locally
-bun run format       # vp fmt, at 100 columns
-bun run check        # formatting, lint, types and the offline test suites
-bun run deploy       # cf deploy by hand
+bun install --frozen-lockfile
+bun run dev        # vp dev
+bun run check      # types, formatting, lint and offline tests
+bun run build      # vp build
+bun run start      # vp preview
+bun run test:browser
 ```
 
-Pushing to `master` deploys to counter-culture.cc. `cloudflare.config.ts` is the whole deployment, and no tracked file holds a setting. Cached data lives in the Worker's memory. `CRON_SECRET` is a Worker secret (`.dev.vars` locally). The backend address, `NEXT_PUBLIC_CONVEX_URL`, is compiled in: a build variable on Cloudflare; by hand the shell's value wins, then `.env.production.local`, then `.env.local`.
+Pair each view in `pages/` with its server loader (e.g. `pages/index.server.ts`). HTTP handlers live in `routes/api/`, request policy in `middleware/`, shared code in `src/` and static files in `public/`.
 
-Tests run offline with synthetic data. See `package.json` for suites and `data:*` commands.
+## Deployment
 
-Codex reviews ready PRs. After pushing changes, comment `@codex review` from your linked GitHub account.
+Cloudflare runs `bun run previews` for branches and `bun run deploy` on `master`. [Void](https://void.cloud/integrations/cloudflare) deploys the Worker at counter-culture.cc using `void.config.ts`. Production needs the backend address in Workers Builds. A preview without it shows unavailable states. Never deploy with a development address.
 
-## What the checks cannot see
-
-- A missing statistic is unknown, never zero.
-- Pages and API responses credit a publisher by name and say nothing of how its data is acquired.
-- A deploy by hand beside a development `.env.local`, without the production address in the shell, ships the development backend.
+Request review on ready PRs with `@codex review`. A missing statistic is unknown, never zero. Credit publishers by name only.

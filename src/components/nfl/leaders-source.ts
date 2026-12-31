@@ -1,4 +1,3 @@
-import "server-only";
 import { getNflLeaders } from "@/lib/nfl-server";
 import type { StatKind } from "@/lib/format";
 

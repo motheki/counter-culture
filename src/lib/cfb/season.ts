@@ -1,4 +1,4 @@
-/** College football season arithmetic shared by Convex and the Next.js server. */
+/** College football season arithmetic shared by Convex and the Void server. */
 
 /** ESPN player and team box scores start in 2004. */
 export const MIN_CFB_SEASON = 2004;

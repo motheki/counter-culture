@@ -1,9 +1,6 @@
-import { cloudflare } from "@cloudflare/vite-plugin";
-import { fileURLToPath } from "node:url";
-import vinext from "vinext";
-// @ts-expect-error vinext ships this table without a declaration.
-import shims from "vinext/shims/public-shim-map.json";
-import { defineConfig, type Plugin } from "vite-plus";
+import { voidReact } from "@void/react/plugin";
+import { voidPlugin } from "void";
+import { defineConfig, loadEnv, type Plugin } from "vite-plus";
 import { slimLeagueData } from "./scripts/build/slim-league-data";
 
 /** The leagues `src/lib/football/team-colors.ts` loads. */
@@ -61,10 +58,11 @@ function slimColorLeagues(): Plugin {
 /** Generated code and build output: neither formatted nor linted. */
 const generated = [
   "convex/_generated/**",
-  "next-env.d.ts",
+  "void.lock.json",
   ".cloudflare/**",
-  ".vinext/**",
-  ".next*/**",
+  ".void/**",
+  ".wrangler/**",
+  ".void-wrangler.jsonc",
   "dist/**",
   "data/**",
   "coverage/**",
@@ -74,112 +72,102 @@ const generated = [
  * reads the config. */
 const testing = process.env.VITEST === "true";
 
-/** Tests import the site's components where no plugin maps `next/*` to the
- * vinext modules that stand in for them. Mapped here from vinext's own table,
- * tests run the code the site ships. */
-const testAliases = [
-  { find: /^@\//, replacement: fileURLToPath(new URL("./src/", import.meta.url)) },
-  ...Object.entries(shims as Record<string, { shim: string }>).map(([specifier, { shim }]) => ({
-    find: new RegExp(`^${specifier}$`),
-    replacement: `vinext/shims/${shim}`,
-  })),
-];
-
 /** Every suite is offline: the setup file refuses live settings and drops
  * credentials before a test runs. */
 const offline = ["./__tests__/setup.ts"];
 
-export default defineConfig({
-  plugins: testing
-    ? []
-    : [
-        colorLeaguesOnly(),
-        slimColorLeagues(),
-        // No cache adapter: cached reads live in the Worker's memory, and the
-        // backend stays the only store.
-        vinext(),
-        cloudflare({
-          viteEnvironment: {
-            name: "rsc",
-            childEnvironments: ["ssr"],
+export default defineConfig(({ mode }) => {
+  // Keep the existing Workers Builds variable server-side. A preview without
+  // the production setting still serves the shell and unavailable states.
+  const url = loadEnv(mode, process.cwd(), "NEXT_PUBLIC_CONVEX_URL").NEXT_PUBLIC_CONVEX_URL;
+  return {
+    plugins: testing
+      ? []
+      : [
+          colorLeaguesOnly(),
+          slimColorLeagues(),
+          voidPlugin(),
+          voidReact({ viewTransitions: false }),
+        ],
+    resolve: { tsconfigPaths: true },
+    environments: testing
+      ? undefined
+      : {
+          void_worker: {
+            define: { "process.env.NEXT_PUBLIC_CONVEX_URL": JSON.stringify(url ?? "") },
           },
-        }),
+        },
+    test: {
+      // A mock keeps its calls until a test clears them, as these suites were
+      // written: an assertion that nothing was called then covers the setup too.
+      clearMocks: false,
+      projects: [
+        {
+          extends: true,
+          test: {
+            name: "unit",
+            include: ["__tests__/{unit,integration}/**/*.test.ts"],
+            setupFiles: offline,
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: "convex",
+            include: ["__tests__/convex/**/*.test.ts"],
+            setupFiles: offline,
+            testTimeout: 30_000,
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: "ui",
+            include: ["__tests__/ui/**/*.test.tsx"],
+            environment: "jsdom",
+            setupFiles: [...offline, "./__tests__/ui/setup.ts"],
+          },
+        },
       ],
-  resolve: testing ? { alias: testAliases } : undefined,
-  test: {
-    // A mock keeps its calls until a test clears them, as these suites were
-    // written: an assertion that nothing was called then covers the setup too.
-    clearMocks: false,
-    projects: [
-      {
-        extends: true,
-        test: {
-          name: "unit",
-          include: ["__tests__/{unit,integration}/**/*.test.ts"],
-          setupFiles: offline,
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: "convex",
-          include: ["__tests__/convex/**/*.test.ts"],
-          setupFiles: offline,
-          testTimeout: 30_000,
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: "ui",
-          include: ["__tests__/ui/**/*.test.tsx"],
-          environment: "jsdom",
-          setupFiles: [...offline, "./__tests__/ui/setup.ts"],
-        },
-      },
-    ],
-  },
-  // The Cloudflare plugin writes server source maps whenever the Worker has
-  // observability on. Two RSC plugin steps edit code without a map, which
-  // Rolldown reports for every environment as a map that is likely wrong.
-  build: { sourcemap: false },
-  fmt: { ignorePatterns: generated },
-  lint: {
-    plugins: ["eslint", "typescript", "unicorn", "oxc", "react", "nextjs", "jsx-a11y"],
-    ignorePatterns: generated,
-    options: { typeAware: true, typeCheck: true },
-    // Rules the code was not written against. Turn one on with its fixes.
-    rules: {
-      "no-useless-escape": "off",
-      "no-setter-return": "off",
-      "jsx-a11y/click-events-have-key-events": "off",
-      "jsx-a11y/label-has-associated-control": "off",
-      "jsx-a11y/no-interactive-element-to-noninteractive-role": "off",
-      "jsx-a11y/no-noninteractive-element-interactions": "off",
-      "jsx-a11y/no-redundant-roles": "off",
-      "jsx-a11y/prefer-tag-over-role": "off",
-      "unicorn/no-new-array": "off",
-      "unicorn/no-useless-spread": "off",
-      "unicorn/prefer-string-starts-ends-with": "off",
-      "typescript/no-base-to-string": "off",
-      "typescript/no-meaningless-void-operator": "off",
-      "typescript/no-misused-spread": "off",
-      "typescript/no-redundant-type-constituents": "off",
-      "typescript/restrict-template-expressions": "off",
     },
-    overrides: [
-      {
-        // Vitest types `expect(...).rejects`, module mocks and spied methods
-        // in ways these rules misread; tests also mock an element or two bare.
-        files: ["__tests__/**"],
-        rules: {
-          "typescript/await-thenable": "off",
-          "typescript/unbound-method": "off",
-          "typescript/no-floating-promises": "off",
-          "typescript/require-array-sort-compare": "off",
-          "jsx-a11y/anchor-has-content": "off",
-        },
+    fmt: { ignorePatterns: generated },
+    lint: {
+      plugins: ["eslint", "typescript", "unicorn", "oxc", "react", "jsx-a11y"],
+      ignorePatterns: generated,
+      options: { typeAware: true, typeCheck: true },
+      // Rules the code was not written against. Turn one on with its fixes.
+      rules: {
+        "no-useless-escape": "off",
+        "no-setter-return": "off",
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/label-has-associated-control": "off",
+        "jsx-a11y/no-interactive-element-to-noninteractive-role": "off",
+        "jsx-a11y/no-noninteractive-element-interactions": "off",
+        "jsx-a11y/no-redundant-roles": "off",
+        "jsx-a11y/prefer-tag-over-role": "off",
+        "unicorn/no-new-array": "off",
+        "unicorn/no-useless-spread": "off",
+        "unicorn/prefer-string-starts-ends-with": "off",
+        "typescript/no-base-to-string": "off",
+        "typescript/no-meaningless-void-operator": "off",
+        "typescript/no-misused-spread": "off",
+        "typescript/no-redundant-type-constituents": "off",
+        "typescript/restrict-template-expressions": "off",
       },
-    ],
-  },
+      overrides: [
+        {
+          // Vitest types `expect(...).rejects`, module mocks and spied methods
+          // in ways these rules misread; tests also mock an element or two bare.
+          files: ["__tests__/**"],
+          rules: {
+            "typescript/await-thenable": "off",
+            "typescript/unbound-method": "off",
+            "typescript/no-floating-promises": "off",
+            "typescript/require-array-sort-compare": "off",
+            "jsx-a11y/anchor-has-content": "off",
+          },
+        },
+      ],
+    },
+  };
 });

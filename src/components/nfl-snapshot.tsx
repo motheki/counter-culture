@@ -1,4 +1,3 @@
-import "server-only";
 import type { NflGame } from "@/lib/nfl-types";
 import { defaultGameWeeks, splitGames } from "@/components/nfl-order";
 import { gameWeekLabel } from "@/components/nfl-ui";

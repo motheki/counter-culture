@@ -209,26 +209,22 @@ export function ProspectTable({
   );
 }
 
-/** One team's recruiting class: its On3 class ranking and its commits among
- * the nationally ranked prospects. Null when the class lists neither. */
+/** One team's ranking and commits among the nationally ranked prospects. */
 export function TeamRecruiting({
-  teamId,
   teamName,
   year,
-  teams,
-  prospects,
+  entry,
+  commits,
+  prospectCount,
   season,
 }: {
-  teamId: string;
   teamName: string;
   year: number;
-  teams: CfbRecruitTeam[];
-  prospects: CfbProspect[];
+  entry: CfbRecruitTeam | undefined;
+  commits: CfbProspect[];
+  prospectCount: number;
   season: number;
 }) {
-  const entry = teams.find((team) => team.teamId === teamId);
-  const commits = prospects.filter((prospect) => prospect.commit?.teamId === teamId);
-  if (!entry && !commits.length) return null;
   const items = entry
     ? [
         {
@@ -272,11 +268,11 @@ export function TeamRecruiting({
           year={year}
           season={season}
           showCommit={false}
-          label={`${teamName} commits among the top ${prospects.length} prospects`}
+          label={`${teamName} commits among the top ${prospectCount} prospects`}
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          No commits among the top {prospects.length} prospects
+          No commits among the top {prospectCount} prospects
         </p>
       )}
     </section>

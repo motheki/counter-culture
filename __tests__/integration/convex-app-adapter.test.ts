@@ -5,7 +5,6 @@ const query = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
   nextCursor: null,
   available: false,
 }));
-vi.doMock("server-only", () => ({}));
 vi.doMock("convex/browser", () => ({
   ConvexHttpClient: class {
     query = query;

@@ -1,7 +1,7 @@
 "use client";
 
 import { IntentLink as Link } from "@/components/intent-link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useRouter } from "@void/react";
 import { useEffect, useRef } from "react";
 import {
   activeLeague,
@@ -102,8 +102,9 @@ function SectionTabs({
 }
 
 export function HeaderNav() {
-  const pathname = usePathname();
-  const season = useSearchParams().get("season");
+  const { url } = useRouter();
+  const { pathname } = url;
+  const season = url.searchParams.get("season");
   useEffect(() => {
     const header = document.querySelector<HTMLElement>("[data-site-header]");
     if (!header) return;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -47,7 +47,9 @@ export function ChartViewport({
       className={cn("w-full min-w-0", CHART_HEIGHTS[size], className)}
     >
       {visible ? (
-        children
+        <Suspense fallback={<Skeleton className="size-full" aria-label="Loading chart" />}>
+          {children}
+        </Suspense>
       ) : (
         <Skeleton className="size-full" aria-label="Chart loads when visible" />
       )}

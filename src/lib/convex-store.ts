@@ -1,5 +1,4 @@
-/** Next.js server adapter. All football reads and question execution live in Convex. */
-import "server-only";
+/** Server adapter. All football reads and question execution live in Convex. */
 import { ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";

@@ -77,8 +77,6 @@ export function EntityImage({
       className={cn("entity-image", className)}
     >
       {sources && state !== "error" && (
-        // A plain img: the sources are already sized, and next/image cannot take a ref-driven fade.
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={sources.src}
           srcSet={sources.srcSet}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@void/react";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
 import { cfbSectionHref } from "@/components/cfb-ui";
 
@@ -67,16 +67,16 @@ export function CfbPlayerFilters({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const go = (next: { season?: string; group?: string; team?: string }) =>
-    startTransition(() =>
-      router.push(
+    startTransition(async () => {
+      await router.visit(
         cfbSectionHref("players", Number(next.season ?? season), {
           group: next.group ?? group,
           // Teams differ by season; a new season starts with every team.
           team: next.season ? "" : (next.team ?? team),
         }),
-        { scroll: false },
-      ),
-    );
+        { preserveScroll: true, resolveOn: "data" },
+      );
+    });
   return (
     <div
       aria-busy={pending}

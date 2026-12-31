@@ -1,5 +1,4 @@
-/** Next.js server adapter for the cross-league typeahead. */
-import "server-only";
+/** Server adapter for the cross-league typeahead. */
 import { suggestConvex } from "./convex-store";
 import { CFB_TAG } from "./cfb-server";
 import { CROSS_SEASON_TAG, FOOTBALL_TAG } from "./football/cache-policy";

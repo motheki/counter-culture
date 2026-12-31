@@ -1,11 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { declaredBot, footballCrawler } from "../../src/lib/declared-bot";
-import { config, proxy } from "../../src/proxy";
-
-const from = (userAgent?: string) =>
-  new Request("https://site.example/nfl/players/00-0000001", {
-    headers: userAgent === undefined ? {} : { "user-agent": userAgent },
-  });
+import { refuseBot } from "../../src/lib/declared-bot";
 
 test("crawlers, scripts and automated browsers are declared bots", () => {
   for (const agent of [
@@ -34,12 +29,10 @@ test("a handset whose brand contains the word is a browser; a crawler on one is 
   expect(declaredBot(`${handset} (compatible; SemrushBot/7~bl)`)).toBe(true);
 });
 
-test("a declared bot is refused and a browser passes through", async () => {
-  const refused = proxy(from("curl/8.7.1"));
-  expect(refused?.status).toBe(403);
-  expect(refused?.headers.get("cache-control")).toBe("no-store");
-  expect(proxy(from("Mozilla/5.0 Safari/605.1.15"))).toBeUndefined();
-  expect(proxy(from())).toBeUndefined();
+test("a refusal is never cached", () => {
+  const response = refuseBot();
+  expect(response.status).toBe(403);
+  expect(response.headers.get("cache-control")).toBe("no-store");
 });
 
 test("the mobile Chrome crawl is confined to football detail reads", () => {
@@ -68,21 +61,10 @@ test("the mobile Chrome crawl is confined to football detail reads", () => {
     { accept: "text/html" },
     { "accept-language": "en" },
     { "sec-fetch-mode": "navigate" },
-    { rsc: "1" },
+    { "X-VoidPages": "1" },
     { "user-agent": "Mozilla/5.0 Safari/605.1.15" },
   ])
     expect(crawl(team, headers)).toBe(false);
   expect(crawl(team, {}, "HTTP/2")).toBe(false);
   expect(crawl(team, {}, "HTTP/1.1", "POST")).toBe(false);
-});
-
-test("robots.txt and static files are outside the check", () => {
-  const [pattern] = config.matcher;
-  const matches = (path: string) => new RegExp(`^${pattern}$`).test(path);
-  expect(matches("/robots.txt")).toBe(false);
-  expect(matches("/_next/static/chunks/a.js")).toBe(false);
-  expect(matches("/")).toBe(true);
-  expect(matches("/nfl/players/00-0000001")).toBe(true);
-  expect(matches("/api/nfl")).toBe(true);
-  expect(matches("/robots.txt.bak")).toBe(true);
 });

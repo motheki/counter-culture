@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@void/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
@@ -39,9 +39,12 @@ export function CfbWeekPicker({
   const [pending, startTransition] = useTransition();
   const index = weeks.findIndex((week) => week.value === selected);
   const go = (week: string) =>
-    startTransition(() =>
-      router.push(cfbSectionHref("games", season, { ...keep, [param]: week }), { scroll: false }),
-    );
+    startTransition(async () => {
+      await router.visit(cfbSectionHref("games", season, { ...keep, [param]: week }), {
+        preserveScroll: true,
+        resolveOn: "data",
+      });
+    });
   return (
     <div aria-busy={pending} className="flex items-center gap-1">
       <Button
@@ -97,15 +100,15 @@ export function CfbDivisionSwitch({
         label="Subdivision"
         value={division}
         onValueChange={(value) =>
-          startTransition(() =>
-            router.push(
+          startTransition(async () => {
+            await router.visit(
               cfbSectionHref("games", season, {
                 ...keep,
                 division: value === "fcs" ? "fcs" : undefined,
               }),
-              { scroll: false },
-            ),
-          )
+              { preserveScroll: true, resolveOn: "data" },
+            );
+          })
         }
         options={[
           { value: "fbs", label: "FBS", title: "Games with an FBS team" },

@@ -15,7 +15,7 @@ const internals: [name: string, pattern: RegExp][] = [
 
 test("user-facing modules never name the backend or how data is acquired", () => {
   const found: string[] = [];
-  for (const path of globSync("src/{app,components}/**/*.{ts,tsx}", { cwd: root })) {
+  for (const path of globSync("{pages,routes,src/components}/**/*.{ts,tsx}", { cwd: root })) {
     readFileSync(root + path, "utf8")
       .split("\n")
       .forEach((line, index) => {

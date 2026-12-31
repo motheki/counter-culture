@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vite-plus/test";
-import nextConfig from "../../next.config";
 import { allowedImage } from "../../convex/search/model";
 import { EntityAvatar } from "../../src/components/nfl-shared";
 import { ENTITY_IMAGE_SIZES } from "../../src/components/data/entity-image";
@@ -59,14 +58,13 @@ describe("entity images", () => {
 
   test("no image depends on the metered optimizer", () => {
     // Past its quota the optimizer answers 402 for every image it has not cached.
-    expect(nextConfig.images).toEqual({ unoptimized: true });
     for (const src of [
       "https://a.espncdn.com/i/headshots/college-football/players/full/5122157.png",
       "https://static.www.nfl.com/image/upload/f_auto,q_auto/league/qfhvjyssf0lwsh0kienp",
     ]) {
       const html = renderToStaticMarkup(h(EntityAvatar, { src, name: "Test", large: true }));
       expect(html).toContain("<img");
-      expect(html).not.toContain("/_next/image");
+      expect(html).toContain(`src="${resizedImageUrl(src, 96)?.replaceAll("&", "&amp;")}"`);
     }
   });
 

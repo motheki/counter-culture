@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useState, useTransition } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@void/react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { NflTeam, PlayerSearchResult } from "@/lib/nfl-types";
 import { useNflSearch } from "@/components/use-nfl-search";
@@ -166,7 +166,9 @@ export function NflExplorer({
           label="Season"
           value={String(season ?? "")}
           onChange={(value) =>
-            startTransition(() => router.push(href({ season: value, position, team })))
+            startTransition(async () => {
+              await router.visit(href({ season: value, position, team }), { resolveOn: "data" });
+            })
           }
         >
           {[...new Set([...(season ? [season] : []), ...seasons])]

@@ -5,9 +5,10 @@ type Call = (...args: unknown[]) => Promise<unknown>;
 const query = vi.fn<Call>(async () => ({ final: false, stored }));
 const mutation = vi.fn<Call>(async () => null);
 const action = vi.fn<Call>(async () => null);
-vi.doMock("server-only", () => ({}));
 // The data cache is left out: every call reads.
-vi.doMock("next/cache", () => ({ unstable_cache: (read: Call) => read }));
+vi.doMock("../../src/lib/football/memory-cache", () => ({
+  remember: (_name: string, _args: unknown[], read: Call) => read(),
+}));
 vi.doMock("convex/browser", () => ({
   ConvexHttpClient: class {
     query = query;

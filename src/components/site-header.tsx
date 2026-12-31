@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
-import Image from "next/image";
+
 import { HeaderNav, HeaderNavView } from "@/components/layout/header-nav";
 import { SearchPalette } from "@/components/search/search-palette";
 
@@ -21,14 +21,13 @@ export function SiteHeader() {
       </a>
       <div className="site-header-inner">
         <Link href="/" className="brand-link" aria-label="Counter Culture home">
-          <Image
+          <img
             className="h-8 w-10 shrink-0"
             src="/brand/counter-culture-mark.svg"
             alt=""
             width={40}
             height={32}
-            preload
-            unoptimized
+            fetchPriority="high"
           />
           <span className="hidden text-lg font-semibold tracking-tight min-[560px]:inline">
             Counter Culture<span className="text-primary">.</span>

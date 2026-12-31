@@ -9,7 +9,7 @@ import {
   teamChartColor,
 } from "../../src/lib/football/team-colors";
 
-const css = readFileSync(new URL("../../src/app/globals.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../../src/globals.css", import.meta.url), "utf8");
 /** Custom properties are not in React's style type. */
 const vars = (style: object) => style as Record<string, string>;
 const SEA = "26";

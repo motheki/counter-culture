@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AppRouterContext } from "vinext/shims/internal/app-router-context";
+
 import {
   advancedMetrics,
   orderMetrics,
@@ -207,23 +207,7 @@ describe("relevant, complete football exploration", () => {
       player: { ...player, position: "RB" },
       metrics: rows,
     };
-    const html = renderToStaticMarkup(
-      h(
-        AppRouterContext!.Provider,
-        {
-          value: {
-            bfcacheId: "test",
-            back() {},
-            forward() {},
-            refresh() {},
-            push() {},
-            replace() {},
-            prefetch() {},
-          },
-        },
-        h(NflPlayerProfile, { profile, teams: [home, away] }),
-      ),
-    );
+    const html = renderToStaticMarkup(h(NflPlayerProfile, { profile, teams: [home, away] }));
     expect(html.indexOf("Advanced statistics")).toBeLessThan(html.lastIndexOf("Game log"));
     // One season view: the five-game chart and table duplicated the season log.
     expect(html).not.toContain("Recent games");
@@ -238,15 +222,6 @@ describe("relevant, complete football exploration", () => {
   });
 
   test("a season with nobody to rank against shows its statistics without a percentile profile", () => {
-    const router = {
-      bfcacheId: "test",
-      back() {},
-      forward() {},
-      refresh() {},
-      push() {},
-      replace() {},
-      prefetch() {},
-    };
     const passer = {
       ...player,
       position: "QB",
@@ -257,15 +232,11 @@ describe("relevant, complete football exploration", () => {
     };
     const render = (players: number, distributions: Record<string, number[]>) =>
       renderToStaticMarkup(
-        h(
-          AppRouterContext!.Provider,
-          { value: router },
-          h(NflPlayerProfile, {
-            profile: { ...playerProfile, player: passer, metrics: passer.summaryMetrics },
-            teams: [home, away],
-            peers: { group: "QB", season: passer.season, players, distributions },
-          }),
-        ),
+        h(NflPlayerProfile, {
+          profile: { ...playerProfile, player: passer, metrics: passer.summaryMetrics },
+          teams: [home, away],
+          peers: { group: "QB", season: passer.season, players, distributions },
+        }),
       );
     // A season filled from a career record alone has no ranked peers.
     const alone = render(0, {});
@@ -334,33 +305,19 @@ describe("relevant, complete football exploration", () => {
 
   test("the game log marks preseason and playoff games; totals stay regular season", () => {
     const html = renderToStaticMarkup(
-      h(
-        AppRouterContext!.Provider,
-        {
-          value: {
-            bfcacheId: "test",
-            back() {},
-            forward() {},
-            refresh() {},
-            push() {},
-            replace() {},
-            prefetch() {},
-          },
+      h(NflPlayerProfile, {
+        profile: {
+          ...playerProfile,
+          metrics: [metric("passingYards", 335, "passing")],
+          gameStats: playerProfile.gameStats.map((row) => ({
+            ...row,
+            metrics: row.metrics.map((value) =>
+              value.key === "yards" ? { ...value, key: "passingYards" } : value,
+            ),
+          })),
         },
-        h(NflPlayerProfile, {
-          profile: {
-            ...playerProfile,
-            metrics: [metric("passingYards", 335, "passing")],
-            gameStats: playerProfile.gameStats.map((row) => ({
-              ...row,
-              metrics: row.metrics.map((value) =>
-                value.key === "yards" ? { ...value, key: "passingYards" } : value,
-              ),
-            })),
-          },
-          teams: [home, away],
-        }),
-      ),
+        teams: [home, away],
+      }),
     );
     expect(html).toContain('title="Preseason"');
     expect(html).toContain('title="Playoffs"');

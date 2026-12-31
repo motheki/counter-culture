@@ -1,14 +1,11 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { lazy } from "react";
 import { ChartViewport } from "@/components/chart-viewport";
-import { Skeleton } from "@/components/ui/skeleton";
+
 import type { SpiderAxis } from "@/lib/football/spider";
 
-const SpiderChart = dynamic(() => import("@/components/stat-spider-chart"), {
-  ssr: false,
-  loading: () => <Skeleton className="size-full rounded-full" aria-label="Loading chart" />,
-});
+const SpiderChart = lazy(() => import("@/components/stat-spider-chart"));
 
 /** The radar plots ranked axes only; it needs three to draw a shape. Every
  * spoke is a percentile, whatever unit the statistic itself is counted in. */

@@ -4,11 +4,11 @@
   "private": false,
   "type": "module",
   "scripts": {
-    "dev": "cf dev",
-    "build": "cf build",
-    "deploy": "cf deploy",
-    "previews": "cf previews deploy",
-    "typegen": "vinext typegen && cf workers types",
+    "dev": "vp dev",
+    "build": "vp build",
+    "deploy": "void deploy --platform cloudflare",
+    "previews": "CLOUDFLARE_PREVIEW_BUILD=true vp build && cf previews deploy --prebuilt",
+    "typegen": "void prepare",
     "check": "bun run typegen && vp check && vp test",
     "format": "vp fmt",
     "test": "vp test",
@@ -19,37 +19,39 @@
     "data:refresh": "node --import tsx scripts/convex/refresh.ts",
     "data:gaps": "node --import tsx scripts/convex/gaps.ts",
     "data:cfb": "node --import tsx scripts/convex/cfb-refresh.ts",
-    "data:search": "node --import tsx scripts/convex/search-backfill.ts"
+    "data:search": "node --import tsx scripts/convex/search-backfill.ts",
+    "start": "vp preview",
+    "postinstall": "void prepare"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@fontsource-variable/geist-mono": "6.0.2",
     "@sportsdataverse/sdvplot": "0.3.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@ui-sdk/core": "^0.1.0-beta.25",
     "@ui-sdk/react": "^0.1.0-beta.25",
+    "@void/react": "1.22.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
     "convex": "^1.52.0",
     "fflate": "0.8.4",
+    "hono": "^4.12.0",
     "hyparquet": "1.35.2",
     "hyparquet-compressors": "1.1.5",
     "lucide-react": "^1.94.0",
     "radix-ui": "^1.9.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-server-dom-webpack": "^19.3.1",
     "recharts": "^3.11.3",
     "shadcn": "^4.24.1",
     "sportsdataverse": "4.0.0",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",
     "three": "^0.187.0",
-    "tw-animate-css": "^1.5.0",
-    "vinext": "^1.4.9"
+    "tw-animate-css": "^1.5.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.1.1",
     "@playwright/test": "^1.66.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -58,22 +60,21 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "@vitejs/plugin-rsc": "^0.5.41",
-    "cf": "^1.1.0",
+    "cf": "1.4.0",
     "convex-test": "^0.0.76",
     "hyparquet-writer": "^0.18.10",
     "jsdom": "^31.3.0",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
-    "vite-plus": "1.11.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0",
+    "void": "1.22.0"
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000"
   },
   "engines": {
-    "node": ">=24.22.0"
+    "node": "^24.22.0 || >=26.12.0"
   },
   "packageManager": "bun@1.4.5"
 }

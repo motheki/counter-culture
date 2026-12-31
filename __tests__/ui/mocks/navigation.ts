@@ -6,7 +6,10 @@ import { afterEach, vi } from "vite-plus/test";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 
 export const push = vi.fn();
-vi.doMock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.doMock("@void/react", async (original) => ({
+  ...(await original<typeof import("@void/react")>()),
+  useRouter: () => ({ visit: push }),
+}));
 afterEach(() => void push.mockReset());
 
 /** A page under the mocked router: rendered from the address's query, and

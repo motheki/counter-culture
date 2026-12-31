@@ -1,6 +1,5 @@
 import { stubGlobal } from "./stub-global";
 import "./mocks/navigation";
-import "./mocks/link";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vite-plus/test";

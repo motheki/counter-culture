@@ -4,14 +4,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 const path = (name: string) => new URL(`../../${name}`, import.meta.url);
 const read = (name: string) => readFileSync(path(name), "utf8");
 
-test("the Cloudflare CLI builds, serves and deploys the site, and nothing deploys the backend", () => {
+test("Void deploys only the Worker", () => {
   const { scripts } = JSON.parse(read("package.json"));
-  // The installed `cf`, at the version the lockfile holds: a release that
-  // came out overnight does not reach a deploy unreviewed.
-  expect(scripts.dev).toBe("cf dev");
-  expect(scripts.build).toBe("cf build");
-  expect(scripts.deploy).toBe("cf deploy");
-  expect(scripts.previews).toBe("cf previews deploy");
+  expect(scripts.deploy).toBe("void deploy --platform cloudflare");
+  expect(scripts.previews).toBe(
+    "CLOUDFLARE_PREVIEW_BUILD=true vp build && cf previews deploy --prebuilt",
+  );
   expect(Object.values<string>(scripts).filter((script) => /convex deploy/.test(script))).toEqual(
     [],
   );
@@ -26,43 +24,39 @@ test("Bun installs the dependencies, from the one lockfile", () => {
     expect(existsSync(path(other))).toBe(false);
 });
 
-test("the build runs `cf` on a pinned Node.js", () => {
-  // `cf` does not load `cloudflare.config.ts` when Bun is the runtime. Cloudflare's
-  // build and CI both install the Node.js this file names.
+test("Cloudflare and CI use the same pinned Node.js", () => {
   expect(read(".node-version").trim()).toMatch(/^\d+\.\d+\.\d+$/);
 });
 
-test("one Worker config describes the deployment", () => {
-  expect(existsSync(path("cloudflare.config.ts"))).toBe(true);
-  for (const other of ["wrangler.toml", "wrangler.json", "wrangler.jsonc", "vercel.json"])
+test("one Void config owns the Worker, the custom domain and response caching", async () => {
+  const { default: config } = await import("../../void.config");
+  expect(config.cloudflare).toMatchObject({
+    name: "counter-culture",
+    routes:
+      process.env.CLOUDFLARE_PREVIEW_BUILD === "true"
+        ? []
+        : [{ pattern: "counter-culture.cc", custom_domain: true }],
+    workers_dev: false,
+    preview_urls: false,
+    exports: { default: { type: "worker", cache: { enabled: true } } },
+    version_metadata: { binding: "VERSION" },
+  });
+  expect(config.cloudflare).not.toHaveProperty("kv_namespaces");
+  expect(config.cloudflare).not.toHaveProperty("r2_buckets");
+  for (const other of [
+    "cloudflare.config.ts",
+    "wrangler.toml",
+    "wrangler.json",
+    "wrangler.jsonc",
+    "vercel.json",
+  ])
     expect(existsSync(path(other))).toBe(false);
 });
 
-test("the Worker answers on the site's own domain only, and binds no cache store", () => {
-  const config = read("cloudflare.config.ts");
-  expect(config).toMatch(/name: "counter-culture"/);
-  expect(config).toMatch(/domains: \["counter-culture\.cc"\]/);
-  expect(config).toMatch(/workersDev: false/);
-  expect(config).toMatch(/previewUrls: false/);
-  expect(config).not.toMatch(/bindings\.(?:r2|kv|durableObject)\(/);
-  expect(read("vite.config.ts")).not.toMatch(/cache:/);
-});
-
-test("Cloudflare keeps marked responses, and public files never start the Worker", () => {
-  const config = read("cloudflare.config.ts");
-  expect(config).toMatch(/cache: \{ enabled: true \}/);
-  // The entry marks each response; vinext's own handler marks none.
-  expect(config).toMatch(/entrypoint: "\.\/src\/worker\.ts"/);
-  expect(read("src/worker.ts")).toMatch(/from "vinext\/server\/fetch-handler"/);
-  const first = /runWorkerFirst: \[([^\]]*)\]/.exec(config)?.[1] ?? "";
-  const excluded = [...first.matchAll(/"!(\/[^"*]+)"/g)].map((match) => match[1]);
-  expect(excluded.length).toBeGreaterThan(0);
-  for (const file of excluded) expect(existsSync(path(`public${file}`))).toBe(true);
-  expect(first).toMatch(/"!\/brand\/\*"/);
-});
-
-test("the operator secret is a Worker secret, and no script loads an env file", () => {
-  expect(read("cloudflare.config.ts")).toMatch(/CRON_SECRET: bindings\.secret\(\)/);
+test("the operator endpoints read their secret from the Worker binding", () => {
+  expect(read("env.ts")).toContain("CRON_SECRET:");
+  for (const file of ["routes/api/cron/nfl.ts", "routes/api/nfl/revalidate.ts"])
+    expect(read(file)).toContain("c.env.CRON_SECRET");
   const { scripts, dependencies, devDependencies } = JSON.parse(read("package.json"));
   const loaders = Object.keys({ ...dependencies, ...devDependencies }).filter((name) =>
     /dotenv/.test(name),

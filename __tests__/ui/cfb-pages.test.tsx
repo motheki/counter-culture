@@ -1,5 +1,4 @@
 import { push, Routed } from "./mocks/navigation";
-import "./mocks/dynamic";
 import { run } from "./agent-steps";
 import { render, screen, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
@@ -533,7 +532,8 @@ test("filters navigate and keep the season", async () => {
   );
   await run(agent, { ref: "Position group", action: "setValue", args: ["QB"] });
   expect(push).toHaveBeenCalledWith("/college/players?season=2025&group=QB", {
-    scroll: false,
+    preserveScroll: true,
+    resolveOn: "data",
   });
 });
 
@@ -576,19 +576,21 @@ test("each section's week picker steps its own week and keeps the other choices"
   expect(button("Next upcoming week").disabled).toBe(true);
   await run(agent, { ref: "Next results week", action: "press" });
   expect(push).toHaveBeenLastCalledWith("/college/games?season=2025&week=post-1", {
-    scroll: false,
+    preserveScroll: true,
+    resolveOn: "data",
   });
   expect(button("Next results week").disabled).toBe(true);
   // The upcoming picker writes its own parameter and keeps the results week.
   await run(agent, { ref: "Previous upcoming week", action: "press" });
   expect(push).toHaveBeenLastCalledWith("/college/games?season=2025&week=post-1&upcoming=1", {
-    scroll: false,
+    preserveScroll: true,
+    resolveOn: "data",
   });
   await run(agent, { ref: "Subdivision", action: "setValue", args: ["fcs"] });
   // A subdivision keeps both weeks.
   expect(push).toHaveBeenLastCalledWith(
     "/college/games?season=2025&week=post-1&upcoming=1&division=fcs",
-    { scroll: false },
+    { preserveScroll: true, resolveOn: "data" },
   );
 });
 

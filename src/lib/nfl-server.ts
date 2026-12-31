@@ -1,5 +1,3 @@
-import "server-only";
-import { cache } from "react";
 import { createConvexNflStore } from "./convex-store";
 import { NflError, validateNflSeason } from "./nflread";
 import { footballId, footballTeamId } from "./football/ids";
@@ -51,9 +49,8 @@ const acrossSeasons = (season?: number) => {
 const dataset = cached("nfl:dataset", footballCacheEntry, async (season?: number) =>
   requireFootballResult(await store.getDataset(season)),
 );
-const requestDataset = cache(dataset);
 export async function getNflDataset(season?: number) {
-  return missingAs(requestDataset(await seasonArg(season)), null);
+  return missingAs(dataset(await seasonArg(season)), null);
 }
 const directory = cached(
   "nfl:directory",
@@ -61,10 +58,9 @@ const directory = cached(
   async (season: number | undefined, kind: "teams" | "games") =>
     requireFootballResult(await store.getDirectory(season, kind)),
 );
-const requestDirectory = cache(directory);
 export async function getNflDirectory(season?: number, kind: "teams" | "games" = "games") {
   if (kind !== "teams" && kind !== "games") throw new NflError("INVALID_REQUEST", 400);
-  return missingAs(requestDirectory(await seasonArg(season), kind), null);
+  return missingAs(directory(await seasonArg(season), kind), null);
 }
 const seasons = cached(
   "nfl:seasons",
@@ -94,9 +90,8 @@ const player = cachedBySettled(
     return requireFootballResult(await store.getPlayerProfile(id, season));
   },
 );
-const requestPlayer = cache(player);
 export async function getPlayerProfile(id: string, season?: number) {
-  const profile = await missingAs(requestPlayer(footballId(id), await seasonArg(season)), null);
+  const profile = await missingAs(player(footballId(id), await seasonArg(season)), null);
   if (!profile) return null;
   // How the record is filled is the server's business, not part of a profile.
   const { careerRecord: _careerRecord, ...shown } = profile;
@@ -108,14 +103,13 @@ const positionPeers = cached(
   async (season: number, group: SpiderGroup) =>
     requireFootballResult((await store.getPositionPeers(season, group)) as SpiderPeers | null),
 );
-const requestPositionPeers = cache(positionPeers);
 /** Peer distributions behind a player's percentile profile; null when the
  * position has no ranked group or the season has no published statistics. */
 export async function getPositionPeers(season: number, position: string) {
   const group = spiderGroup(position);
   if (!group) return null;
   // The clock is read through the cached date, which every request shares.
-  return missingAs(requestPositionPeers((await seasonArg(season))!, group), null);
+  return missingAs(positionPeers((await seasonArg(season))!, group), null);
 }
 const team = cached(
   "nfl:team",
@@ -123,18 +117,16 @@ const team = cached(
   async (id: string, season?: number) =>
     requireFootballResult(await store.getTeamProfile(id, season)),
 );
-const requestTeam = cache(team);
 export async function getTeamProfile(id: string, season?: number) {
-  return missingAs(requestTeam(footballTeamId(id), await seasonArg(season)), null);
+  return missingAs(team(footballTeamId(id), await seasonArg(season)), null);
 }
 const game = cached(
   "nfl:game",
   (id: string) => footballCacheEntry(gameSeason(id)),
   async (id: string) => requireFootballResult(await store.getGameProfile(id)),
 );
-const requestGame = cache(game);
 export async function getGameProfile(id: string) {
-  return missingAs(requestGame(footballId(id)), null);
+  return missingAs(game(footballId(id)), null);
 }
 /** Cursor pages are snapshot-bound, on-demand reads, never persistent cache entries. */
 export async function getGamePlays(input: GamePlaysInput) {
@@ -151,11 +143,10 @@ const search = cached(
     return requireFootballResult(result.total > 0 ? result : null);
   },
 );
-const requestSearch = cache(search);
 export async function searchPlayers(input: PlayerSearchInput): Promise<PlayerSearchResult> {
   const n = normalizePlayerSearch(input, Number((await getFootballToday()).slice(0, 4)));
   return missingAs(
-    requestSearch({
+    search({
       query: n.query,
       season: n.season,
       team: n.team ?? undefined,
@@ -180,7 +171,6 @@ const leaders = cached(
   (input: NflLeadersInput) => footballCacheEntry(input.season),
   async (input: NflLeadersInput) => requireFootballResult(await store.getLeaders(input)),
 );
-const requestLeaders = cache(leaders);
 /** Season leaderboards (qualified minimums for rates); null without the season. */
 export async function getNflLeaders(input: NflLeadersInput = {}) {
   const { seasonType, keys, limit } = input;
@@ -195,7 +185,7 @@ export async function getNflLeaders(input: NflLeadersInput = {}) {
     throw new NflError("INVALID_REQUEST", 400);
   const season = await seasonArg(input.season);
   return missingAs(
-    requestLeaders(
+    leaders(
       Object.fromEntries(
         Object.entries({ season, seasonType, keys, limit }).filter(([, v]) => v !== undefined),
       ) as NflLeadersInput,
