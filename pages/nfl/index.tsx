@@ -7,7 +7,7 @@ import { IntentLink as Link } from "@/components/intent-link";
 import { nflHref } from "@/components/nfl-ui";
 import { BOARD_GRID, LeaderBoardCard, teamsByAbbreviation } from "@/components/nfl/leader-board";
 import { DivisionGrid } from "@/components/nfl/division-grid";
-import { NFL_ROUNDS } from "@/components/nfl/playoffs";
+import { NFL_ROUNDS, playoffNote } from "@/components/nfl/playoffs";
 import { PlayoffSection } from "@/components/data/playoff-section";
 import type { Props } from "./index.server";
 
@@ -44,6 +44,7 @@ export default function NflOverviewPage(props: Props) {
       {bracket && (
         <PlayoffSection
           bracket={bracket}
+          description={playoffNote(season)}
           rounds={NFL_ROUNDS.map(({ key, label }) => ({ key, label }))}
           label={`${season} NFL playoff bracket`}
           empty={null}

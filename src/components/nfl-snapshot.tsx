@@ -1,7 +1,13 @@
 import type { NflGame } from "@/lib/nfl-types";
 import { defaultGameWeeks, splitGames } from "@/components/nfl-order";
+import { nflPlayoffRounds } from "@/components/nfl/playoffs";
 import { gameWeekLabel } from "@/components/nfl-ui";
-export { ScoreTiles } from "@/components/nfl/score-tiles";
+
+function label(games: NflGame[], { type, week }: { type: string; week: string }) {
+  if (!week) return null;
+  const round = type === "POST" ? nflPlayoffRounds(games)?.get(Number(week)) : undefined;
+  return round?.label ?? gameWeekLabel(type, Number(week));
+}
 
 export function latestResults(games: NflGame[], asOfDate: string) {
   const { scores } = defaultGameWeeks(games, asOfDate);
@@ -12,7 +18,7 @@ export function latestResults(games: NflGame[], asOfDate: string) {
     )
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   return {
-    label: scores.week ? gameWeekLabel(scores.type, Number(scores.week)) : null,
+    label: label(games, scores),
     games: week,
   };
 }
@@ -23,7 +29,7 @@ export function nextGames(games: NflGame[], asOfDate: string) {
     (game) => game.seasonType === schedule.type && String(game.week) === schedule.week,
   );
   return {
-    label: schedule.week ? gameWeekLabel(schedule.type, Number(schedule.week)) : null,
+    label: label(games, schedule),
     games: week,
   };
 }

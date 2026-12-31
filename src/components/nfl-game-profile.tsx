@@ -9,7 +9,15 @@ import { comparePlayers } from "@/components/nfl-order";
 import type { GameProfile, NflTeam } from "@/lib/nfl-types";
 import { NflGamePlays } from "@/components/nfl-game-plays";
 import { INSIGHT_SECTIONS } from "@/components/game-insights-sections";
-import { gameStatus, matchupStyle, playerHref, teamHref, teamName } from "@/components/nfl-ui";
+import { nflRound } from "@/components/nfl/playoffs";
+import {
+  gameStatus,
+  matchupStyle,
+  nflHref,
+  playerHref,
+  teamHref,
+  teamName,
+} from "@/components/nfl-ui";
 import type { MatchupColors } from "@/lib/football/team-colors";
 import { Panel } from "@/components/nfl/panel";
 import { SwitchPanel } from "@/components/nfl/switch-panel";
@@ -291,6 +299,7 @@ export function NflGameProfile({
   insights?: ReactNode;
 }) {
   const g = p.game;
+  const round = nflRound(g);
   const sides: Side[] = [
     {
       id: g.awayTeam,
@@ -341,9 +350,19 @@ export function NflGameProfile({
           },
         ]}
         title={`${nickname(awayName)} at ${nickname(homeName)}`}
+        actions={
+          round && (
+            <Link
+              href={`${nflHref("games", g.season)}#playoffs`}
+              className="inline-flex min-h-9 items-center text-sm font-medium underline-offset-4 hover:underline"
+            >
+              Playoff bracket
+            </Link>
+          )
+        }
         meta={
           <>
-            <WeekLabel game={g} />
+            <WeekLabel game={g} round={round} />
             <span>{kickoff(g.date)}</span>
           </>
         }
