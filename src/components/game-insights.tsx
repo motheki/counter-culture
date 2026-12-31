@@ -4,12 +4,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { WinProbability } from "@/components/data/win-probability";
 import { BettingLines, type InsightSide } from "@/components/betting-lines";
 import { use } from "react";
-import { type GameInsights as Insights, type WinProbabilityPoint } from "@/lib/insights-server";
+import { useUpdatedWinProbability } from "@/components/data/use-updated-win-probability";
+import type { PageInsights, WinProbabilityPoint } from "@/lib/insights-server";
 
 const INSIGHT_GRID = "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
 
 type Props = {
-  insights: Promise<Insights | null>;
+  insights: Promise<PageInsights | null>;
   home: InsightSide;
   away: InsightSide;
 };
@@ -33,9 +34,19 @@ function pregame(points: WinProbabilityPoint[], home: string, away: string) {
  * states, so the section links always have a target. */
 export function GameInsights({ insights: pending, home, away }: Props) {
   const insights = use(pending);
+  // A different league or game gets its own state, even during client navigation.
+  return <Panels key={insights?.checkUrl} insights={insights} home={home} away={away} />;
+}
+
+function Panels({
+  insights,
+  home,
+  away,
+}: Omit<Props, "insights"> & { insights: PageInsights | null }) {
+  const updated = useUpdatedWinProbability(insights?.checkUrl);
   const data = insights?.data ?? null;
   const final = insights?.final ?? false;
-  const points = data?.winProbability ?? [];
+  const points = updated?.length ? updated : (data?.winProbability ?? []);
   const lines = data?.lines ?? [];
   return (
     // One or two sportsbooks make a narrow table, so on wide screens the lines
@@ -50,6 +61,8 @@ export function GameInsights({ insights: pending, home, away }: Props) {
       >
         {points.length > 1 ? (
           <WinProbability points={points} home={home.abbreviation} away={away.abbreviation} />
+        ) : insights?.checkUrl && !updated ? (
+          <Skeleton className="h-80" aria-label="Loading win probability" />
         ) : (
           <Empty>
             {final ? "No win probability published for this game" : "Win probability after kickoff"}

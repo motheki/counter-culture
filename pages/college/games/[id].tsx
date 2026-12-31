@@ -13,7 +13,7 @@ export default function CollegeGamePage(props: Props) {
         profile={profile}
         colors={props.colors}
         insights={
-          <Suspense fallback={<GameInsightsLoading />}>
+          <Suspense key={profile.game.gameId} fallback={<GameInsightsLoading />}>
             <GameInsights
               insights={props.insights}
               home={{
