@@ -18,7 +18,7 @@ export default function GamePage(props: Props) {
         profile={profile}
         colors={props.colors}
         insights={
-          <Suspense fallback={<GameInsightsLoading />}>
+          <Suspense key={game.id} fallback={<GameInsightsLoading />}>
             <GameInsights
               insights={props.insights}
               home={side(game.homeTeam, game.homeScore)}

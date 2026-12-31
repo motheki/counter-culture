@@ -21,7 +21,7 @@ export const loader = defineHandler(async (c) => {
   return {
     profile: publicSources(profile),
     colors: await matchupChartColors("nfl", profile.game.homeTeam, profile.game.awayTeam),
-    insights: defer(() => getGameInsights("nfl", profile.game.id)),
+    insights: defer(() => getGameInsights("nfl", profile.game.id, profile.game)),
   };
 });
 export type Props = InferProps<typeof loader>;
