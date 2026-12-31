@@ -1,6 +1,7 @@
 import { defineHandler } from "void";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { invalidateTag } from "@/lib/football/memory-cache";
+import { invalidatePublic } from "@/lib/football/public-cache";
 import { revalidationTags } from "@/lib/football/cache-policy";
 import { NflError, nflErrorResponse } from "@/lib/nflread";
 /** Operator-only cache invalidation after a separately confirmed CLI import. No DB writes. */
@@ -27,6 +28,7 @@ export const POST = defineHandler(async (c) => {
     if ((await request.text()) !== "") throw new NflError("INVALID_REVALIDATION", 400);
     const tags = revalidationTags(new URL(request.url).searchParams);
     for (const tag of tags) invalidateTag(tag);
+    if (c.env.KV) await invalidatePublic(c.env.KV, tags);
     return Response.json({ revalidated: true, tags }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return nflErrorResponse(error);

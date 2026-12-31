@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 const path = (name: string) => new URL(`../../${name}`, import.meta.url);
@@ -42,6 +42,8 @@ test("one Void config owns the Worker, the custom domain and response caching", 
     version_metadata: { binding: "VERSION" },
   });
   expect(config.cloudflare).not.toHaveProperty("kv_namespaces");
+  expect(config.inference?.bindings?.kv).toBe(false);
+  expect(config.routing?.isr).toBe(false);
   expect(config.cloudflare).not.toHaveProperty("r2_buckets");
   for (const other of [
     "cloudflare.config.ts",
@@ -51,6 +53,30 @@ test("one Void config owns the Worker, the custom domain and response caching", 
     "vercel.json",
   ])
     expect(existsSync(path(other))).toBe(false);
+});
+
+test("only a configured production build binds the existing public cache", async () => {
+  const id = "ab".repeat(16);
+  const load = async (preview: boolean, cacheId: string | undefined) => {
+    vi.stubEnv("CLOUDFLARE_PREVIEW_BUILD", String(preview));
+    vi.stubEnv("PUBLIC_CACHE_KV_ID", cacheId);
+    vi.resetModules();
+    return (await import("../../void.config")).default;
+  };
+  try {
+    vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "https://fixture.invalid");
+    const production = await load(false, id);
+    expect(production.cloudflare?.kv_namespaces).toEqual([{ binding: "KV", id }]);
+    expect(production.inference?.bindings?.kv).toBe(true);
+    for (const config of [await load(true, id), await load(false, undefined)]) {
+      expect(config.cloudflare).not.toHaveProperty("kv_namespaces");
+      expect(config.inference?.bindings?.kv).toBe(false);
+    }
+    await expect(load(false, "local")).rejects.toThrow("PUBLIC_CACHE_KV_ID");
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
 });
 
 test("the operator endpoints read their secret from the Worker binding", () => {

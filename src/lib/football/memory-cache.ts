@@ -1,14 +1,18 @@
 import { requestLocal, waitUntil } from "void/handler";
+import { FOOTBALL_TAG } from "./cache-policy";
+import { lookup, publicCache, publish, type Shared } from "./public-cache";
 
 // A Worker cannot await another request's I/O. Share promises only within one
 // request. Keep completed JSON in insertion order, moving hits to the back.
 const pending = requestLocal(() => new Map<string, Promise<unknown>>());
 export const pageRead = requestLocal(() => false);
+export const pageLifetime = requestLocal(() => ({ refreshAt: Infinity, expires: Infinity }));
 const budget = 32 * 1024 * 1024;
 type Entry = {
   json: string;
   refreshAt: number;
   expires: number;
+  checkAt?: number;
   refreshing?: boolean;
   tags: string[];
   bytes: number;
@@ -34,11 +38,24 @@ export async function remember<R>(
   args: unknown[],
   read: () => Promise<R>,
   policy: (result: R) => { revalidate: number; expire?: number; tags: string[] },
+  shared?: Shared<R>,
 ): Promise<R> {
   const key = JSON.stringify([name, args]);
   const hit = entries.get(key);
   const now = Date.now();
-  if (hit && hit.expires > now && (hit.refreshAt > now || pageRead.get())) {
+  function limitPage(refreshAt: number, expires = refreshAt) {
+    // A fallback or stale read must not become a freshly cached page.
+    if (!pageRead.get() || name === "football:today") return;
+    const page = pageLifetime.get();
+    page.refreshAt = Math.min(page.refreshAt, refreshAt);
+    page.expires = Math.min(page.expires, expires);
+  }
+  if (
+    hit &&
+    hit.expires > now &&
+    (hit.checkAt ?? Infinity) > now &&
+    (hit.refreshAt > now || pageRead.get())
+  ) {
     entries.delete(key);
     entries.set(key, hit);
     // Page loads may use the last successful value while one request refreshes
@@ -53,6 +70,7 @@ export async function remember<R>(
           }),
       );
     }
+    limitPage(hit.refreshAt, hit.expires);
     return JSON.parse(hit.json) as R;
   }
   const reads = pending.get();
@@ -62,25 +80,55 @@ export async function remember<R>(
   reads.set(key, loading);
   try {
     return await loading;
+  } catch (error) {
+    limitPage(0);
+    throw error;
   } finally {
     reads.delete(key);
   }
 
   async function load() {
     const start = generation;
-    const result = await read();
-    if (start !== generation || entries.get(key) !== hit) return result;
+    const store = shared && publicCache.get();
+    const stored = shared && store ? await lookup(store, shared) : undefined;
+    if (
+      store &&
+      hit &&
+      stored === undefined &&
+      hit.refreshAt > Date.now() &&
+      start === generation
+    ) {
+      // A transient KV outage needn't discard a still-fresh local copy.
+      hit.checkAt = Math.min(hit.refreshAt, Date.now() + 60_000);
+      limitPage(hit.refreshAt, hit.expires);
+      return JSON.parse(hit.json) as R;
+    }
+    const readAt = stored?.readAt ?? Date.now();
+    const result = stored ? stored.value : await read();
+    if (start !== generation || entries.get(key) !== hit) {
+      limitPage(0);
+      return result;
+    }
     const { revalidate, expire = revalidate, tags } = policy(result);
     const json = JSON.stringify(result);
     const size = 2 * (key.length + json.length + tags.join("").length) + 256;
+    const refreshAt = readAt + revalidate * 1000;
+    const expires = readAt + expire * 1000;
+    limitPage(refreshAt, expires);
+    if (stored === null && shared && store && size <= 512 * 1024 && shared.accepts(result))
+      publish(store, shared, { readAt, value: result });
     remove(key);
     if (size <= budget) {
       while (bytes + size > budget) remove(entries.keys().next().value!);
-      const time = Date.now();
       entries.set(key, {
         json,
-        refreshAt: time + revalidate * 1000,
-        expires: time + expire * 1000,
+        refreshAt,
+        // Recheck shared invalidation markers even in a long-lived isolate.
+        checkAt:
+          store && tags.includes(FOOTBALL_TAG)
+            ? Math.min(refreshAt, Date.now() + 60_000)
+            : undefined,
+        expires,
         tags,
         bytes: size,
       });

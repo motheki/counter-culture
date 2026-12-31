@@ -1,5 +1,5 @@
 import { createConvexNflStore } from "./convex-store";
-import { NflError, validateNflSeason } from "./nflread";
+import { NflError, publicSources, validateNflSeason } from "./nflread";
 import { footballId, footballTeamId } from "./football/ids";
 import { normalizePlayerSearch } from "./football/queries";
 import { normalizeGamePlays } from "./football/plays";
@@ -8,12 +8,14 @@ import {
   CATALOG_TAG,
   CROSS_SEASON_TAG,
   CURRENT_CACHE,
+  currentFootballSeason,
   FOOTBALL_TAG,
   footballCacheEntry,
   footballCachePolicy,
   gameSeason,
 } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
+import { shareSnapshot } from "./football/public-cache";
 import { cached, cachedBySettled } from "./football/data-cache";
 import type { GamePlaysInput, PlayerSearchInput, PlayerSearchResult } from "./nfl-types";
 import { spiderGroup, type SpiderGroup, type SpiderPeers } from "./football/spider";
@@ -54,9 +56,25 @@ export async function getNflDataset(season?: number) {
 }
 const directory = cached(
   "nfl:directory",
-  (season: number | undefined, _kind: "teams" | "games") => footballCacheEntry(season),
+  (season: number | undefined, _kind: "teams" | "games") => {
+    // The season picker also depends on newly published seasons.
+    const { life, tags } = footballCacheEntry(season);
+    return { life, tags: [...tags, CATALOG_TAG] };
+  },
   async (season: number | undefined, kind: "teams" | "games") =>
-    requireFootballResult(await store.getDirectory(season, kind)),
+    publicSources(requireFootballResult(await store.getDirectory(season, kind))),
+  (season, kind) =>
+    season !== undefined && season < currentFootballSeason() && kind === "games"
+      ? {
+          key: `nfl:directory:${season}`,
+          accepts: (value) =>
+            value.season === season &&
+            Array.isArray(value.games) &&
+            Array.isArray(value.teams) &&
+            value.teams.length > 0 &&
+            Array.isArray(value.seasons),
+        }
+      : undefined,
 );
 export async function getNflDirectory(season?: number, kind: "teams" | "games" = "games") {
   if (kind !== "teams" && kind !== "games") throw new NflError("INVALID_REQUEST", 400);
@@ -198,6 +216,7 @@ const snapshot = cached(
   "nfl:snapshot",
   () => footballCacheEntry(),
   async () => requireFootballResult(await store.getSnapshot()),
+  shareSnapshot("nfl:snapshot"),
 );
 /** Home-hub glance: latest week's results and top three of headline stats. */
 export async function getNflSnapshot() {

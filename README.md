@@ -4,7 +4,7 @@ Explore NFL and college football statistics. [Void](https://void.cloud/reference
 
 ## Development
 
-Use Bun and the Node.js version in `.node-version`. Set `NEXT_PUBLIC_CONVEX_URL` in the shell or local `.env`. Only the Worker build reads it. Operator routes require the `CRON_SECRET` Worker secret, set locally in `.env` when needed.
+Use Bun and the Node.js version in `.node-version`. Set `NEXT_PUBLIC_CONVEX_URL` in the shell or local `.env`. Only the Worker reads it. Operator routes require the `CRON_SECRET` Worker secret.
 
 ```sh
 bun install --frozen-lockfile
@@ -19,6 +19,8 @@ Pair each view in `pages/` with its server loader (e.g. `pages/index.server.ts`)
 
 ## Deployment
 
-Cloudflare runs `bun run previews` for branches and `bun run deploy` on `master`. [Void](https://void.cloud/integrations/cloudflare) deploys the Worker at counter-culture.cc using `void.config.ts`. Production needs the backend address in Workers Builds. A preview without it shows unavailable states. Never deploy with a development address.
+Cloudflare runs `bun run previews` for branches and `bun run deploy` on `master`. [Void](https://void.cloud/integrations/cloudflare) deploys the Worker at counter-culture.cc using `void.config.ts`. Set the production backend address in Workers Builds. Never deploy a development address.
+
+Set `PUBLIC_CACHE_KV_ID` on master for [Void KV](https://void.cloud/guide/kv) to share public snapshots and past seasons. Previews and builds without it use memory. Workers Cache handles pages.
 
 Request review on ready PRs with `@codex review`. A missing statistic is unknown, never zero. Credit publishers by name only.
