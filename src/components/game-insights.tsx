@@ -3,17 +3,13 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WinProbability } from "@/components/data/win-probability";
 import { BettingLines, type InsightSide } from "@/components/betting-lines";
-import {
-  getGameInsights,
-  type InsightLeague,
-  type WinProbabilityPoint,
-} from "@/lib/insights-server";
+import { use } from "react";
+import { type GameInsights as Insights, type WinProbabilityPoint } from "@/lib/insights-server";
 
 const INSIGHT_GRID = "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
 
 type Props = {
-  league: InsightLeague;
-  id: string;
+  insights: Promise<Insights | null>;
   home: InsightSide;
   away: InsightSide;
 };
@@ -35,8 +31,8 @@ function pregame(points: WinProbabilityPoint[], home: string, away: string) {
 
 /** Win probability and betting lines for one game. Renders its own empty
  * states, so the section links always have a target. */
-export async function GameInsights({ league, id, home, away }: Props) {
-  const insights = await getGameInsights(league, id);
+export function GameInsights({ insights: pending, home, away }: Props) {
+  const insights = use(pending);
   const data = insights?.data ?? null;
   const final = insights?.final ?? false;
   const points = data?.winProbability ?? [];

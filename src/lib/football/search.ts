@@ -1,4 +1,4 @@
-/** Cross-league typeahead contract, shared by Convex, the Next.js route and the
+/** Cross-league typeahead contract, shared by Convex, the Void route and the
  * client. Browser-safe: no server imports. */
 import { NflError } from "../nflread";
 

@@ -101,6 +101,44 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+test("the season picker changes years and keeps the position filter", async ({ page }) => {
+  await page.goto("/nfl/players?season=2025&position=QB");
+  const season = page.getByRole("combobox", { name: "Season", exact: true });
+  await expect(async () => {
+    await season.click();
+    await expect(page.getByRole("listbox")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.getByRole("option", { name: "2024", exact: true }).click();
+  await expect(page).toHaveURL(/season=2024&position=QB/);
+  await expect(season).toHaveText("2024");
+  await expect(page.locator("#player-results a").first()).toHaveAttribute("href", /season=2024/);
+});
+
+test("known API routes report supported methods without running a data handler", async ({
+  request,
+}) => {
+  for (const [url, allow] of [
+    ["/api/nfl/players", "GET, HEAD, OPTIONS"],
+    ["/api/nfl/revalidate", "OPTIONS, POST"],
+  ]) {
+    const options = await request.fetch(url, { method: "OPTIONS" });
+    expect(options.status()).toBe(204);
+    expect(options.headers().allow).toBe(allow);
+    expect((await request.put(url)).status()).toBe(405);
+  }
+  expect((await request.put("/api/missing")).status()).toBe(404);
+});
+
+const acquisitionDetails = /releases\/download|\.parquet|sportsdataverse|\.convex\.cloud/i;
+
+test("NFL page props omit download locations and vary by navigation type", async ({ request }) => {
+  const page = await request.get("/nfl");
+  expect(page.ok()).toBe(true);
+  const vary = page.headers().vary.toLowerCase().split(/,\s*/);
+  expect(vary).toEqual(expect.arrayContaining(["x-voidpages", "x-voidpages-version"]));
+  expect(await page.text()).not.toMatch(acquisitionDetails);
+});
+
 test("profile intent prefetch includes content and profile sections work on mobile", async ({
   page,
 }) => {
@@ -111,17 +149,29 @@ test("profile intent prefetch includes content and profile sections work on mobi
   await expect(page.getByRole("listbox")).toBeVisible();
   await page.keyboard.press("Escape");
   const href = (await player.getAttribute("href"))!;
-  const prefetched = page.waitForResponse(async (response) => {
+  const prefetched = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
       url.pathname === new URL(href, "http://localhost").pathname &&
-      url.searchParams.has("_rsc") &&
-      (await response.text()).includes("player-content")
+      response.request().headers()["x-voidpages"] !== undefined &&
+      response.ok()
     );
   });
   await player.focus();
   const response = await prefetched;
-  expect(await response.text()).toContain("player-content");
+  const headers = response.request().headers();
+  const stale = await page.request.get(response.url(), {
+    headers: {
+      "X-VoidPages": "true",
+      "X-VoidPages-Version": headers["x-voidpages-version"]!,
+      "X-VoidPages-Build": "previous-build",
+    },
+  });
+  expect(stale.headers()["cache-control"]).toContain("no-store");
+  expect(stale.headers()["cloudflare-cdn-cache-control"]).toBeUndefined();
+  const payload = await response.text();
+  expect(payload).toContain("profile");
+  expect(payload).not.toMatch(acquisitionDetails);
   await player.click();
   await expect(page.getByTestId("player-content")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -155,10 +205,18 @@ test("old NFL URLs redirect permanently and keep the query string", async ({ req
   ]) {
     const response = await request.get(from, { maxRedirects: 0 });
     expect(response.status()).toBe(308);
-    expect(new URL(response.headers().location, "http://localhost").pathname).toBe(
-      new URL(to, "http://localhost").pathname,
-    );
+    expect(response.headers()["cloudflare-cdn-cache-control"]).toContain("public");
+    const location = new URL(response.headers().location, "http://localhost");
+    expect(location.pathname + location.search + location.hash).toBe(to);
   }
+  const manual = await request.get("/players?season=2025", {
+    headers: { "X-VoidPages-Redirect": "manual" },
+    maxRedirects: 0,
+  });
+  expect(manual.status()).toBe(200);
+  expect(manual.headers()["x-voidpages-redirect"]).toBe("308");
+  expect(manual.headers()["cache-control"]).toContain("no-store");
+  expect(manual.headers()["cloudflare-cdn-cache-control"]).toBeUndefined();
 });
 
 test("a route change swaps the page without a transition", async ({ page }) => {

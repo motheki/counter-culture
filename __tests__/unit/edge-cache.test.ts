@@ -30,7 +30,7 @@ test("a refusal, an error and an answer to anything but a read are never kept", 
 
 test("the API and built files keep the lifetimes they set themselves", () => {
   const own = { "cache-control": "public, max-age=60, s-maxage=300" };
-  for (const path of ["/api/nfl?season=2026", "/_next/static/chunks/a.js"]) {
+  for (const path of ["/api/nfl?season=2026", "/assets/app.js"]) {
     const response = answer(200, own);
     expect(withEdgeCache(get(path), response)).toBe(response);
   }
@@ -38,16 +38,20 @@ test("the API and built files keep the lifetimes they set themselves", () => {
 
 test("a kept page tells Cloudflare how long and the browser to ask each time", async () => {
   const rendered = answer(200, {
-    "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate",
-    vary: "RSC",
+    vary: "X-VoidPages, X-VoidPages-Version",
   });
   const kept = withEdgeCache(get("/nfl/players/00-0000001?season=2026"), rendered);
   expect(kept.headers.get(EDGE_HEADER)).toBe(KEPT);
   expect(kept.headers.get("cache-control")).toBe(ASK_EACH_TIME);
   // Cloudflare keeps a page and its navigation payload apart by this header.
-  expect(kept.headers.get("vary")).toBe("RSC");
+  expect(kept.headers.get("vary")).toBe("X-VoidPages, X-VoidPages-Version");
   expect(await kept.text()).toBe("page");
 
+  const stream = answer(200, {
+    "cache-control": "no-store",
+    "content-type": "application/x-ndjson",
+  });
+  expect(withEdgeCache(get("/nfl/leaders"), stream)).toBe(stream);
   const refused = answer(403, { "cache-control": "no-store" });
   expect(withEdgeCache(get("/college"), refused)).toBe(refused);
 });

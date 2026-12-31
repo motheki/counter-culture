@@ -37,12 +37,12 @@ const rules: Rule[] = [
     allowed: (match) => synthetic(match[1]),
   },
   {
-    // Deployment names are two words and a number. Styles in src/ share the
+    // Deployment names are two words and a number. Styles in src/ and pages/ share the
     // shape, and so does the id of a defunct club (an upper-case team code and
     // the two-digit season it began, as in historical-BRK-30).
     name: "deployment-shaped name",
     pattern: /\b[A-Za-z]{3,}-[A-Za-z]{3,}-\d{1,4}\b/g,
-    only: (path) => !path.startsWith("src/"),
+    only: (path) => !path.startsWith("src/") && !path.startsWith("pages/"),
     allowed: (match) =>
       synthetic(match[0]) ||
       match[0] === "espn-history-1" ||
@@ -92,12 +92,13 @@ test("tracked files name only synthetic deployments, accounts and machines", () 
 test("only server modules read the backend address or an operator secret", () => {
   const setting = /process\.env\.(?:NEXT_PUBLIC_CONVEX_\w+|CONVEX_\w+|CRON_SECRET)\b/;
   const exposed = tracked
-    .filter((path) => /^src\/.*\.tsx?$/.test(path))
+    .filter((path) => /^(?:src|pages|routes|middleware)\/.*\.tsx?$/.test(path))
     .filter((path) => {
       const source = read(path);
       if (!setting.test(source)) return false;
       const server =
-        /^src\/app\/api\/.*\/route\.ts$/.test(path) || /^import "server-only";$/m.test(source);
+        /^routes\/api\/.*\.ts$/.test(path) ||
+        /^src\/lib\/(?:convex-store|[\w-]+-server)\.ts$/.test(path);
       return !server || /^["']use client["'];?$/m.test(source);
     });
   expect(exposed).toEqual([]);

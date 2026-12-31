@@ -1,4 +1,4 @@
-/** Pure bounded question parser shared by Next.js and Convex. */
+/** Pure bounded question parser shared by Void and Convex. */
 import { NflError, validateNflSeason } from "./nflread";
 import { QUESTION_METRICS, type QuestionMetric } from "./nfl-question-catalog";
 export class NflQuestionError extends NflError {

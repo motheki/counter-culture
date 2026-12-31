@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { existsSync } from "node:fs";
-import nextConfig from "../../next.config";
+import { movedPage } from "../../src/lib/redirects";
 import {
   activeLeague,
   activeSection,
@@ -12,7 +12,9 @@ import { gameHref, nflHref, playerHref, teamHref } from "../../src/components/nf
 
 const root = new URL("../../", import.meta.url);
 const pageFor = (href: string) =>
-  new URL(`src/app${href === "/" ? "" : href}/page.tsx`, root).pathname;
+  [`pages${href}/index.tsx`, `pages${href}.tsx`]
+    .map((path) => new URL(path, root).pathname)
+    .find((path) => existsSync(path)) ?? "";
 
 describe("navigation config", () => {
   test("both leagues share one section structure and every entry is a real page", () => {
@@ -65,29 +67,21 @@ describe("navigation config", () => {
 });
 
 describe("moved routes", () => {
-  test("old NFL URLs and the college search redirect permanently", async () => {
-    const redirects = (await nextConfig.redirects?.()) ?? [];
-    const find = (source: string) => redirects.filter((entry) => entry.source === source);
-    for (const [source, destination] of [
-      ["/players/:id", "/nfl/players/:id"],
-      ["/teams", "/nfl/teams"],
-      ["/teams/:id", "/nfl/teams/:id"],
-      ["/games", "/nfl/games"],
-      ["/games/:id", "/nfl/games/:id"],
-    ])
-      expect(find(source)).toEqual([{ source, destination, permanent: true }]);
-    const college = find("/college/search");
-    expect(college.at(-1)).toEqual({
-      source: "/college/search",
-      destination: "/college/players",
-      permanent: true,
-    });
-    expect(college[0]).toMatchObject({
-      destination: "/college/players?q=:query",
-      permanent: true,
-      has: [{ type: "query", key: "query" }],
-    });
-    for (const entry of redirects) expect("statusCode" in entry).toBe(false);
+  test.each([
+    ["/players/123?season=2024", "/nfl/players/123?season=2024"],
+    ["/players", "/nfl/players"],
+    ["/games/123", "/nfl/games/123"],
+    ["/teams", "/nfl/teams"],
+    ["/teams/KC", "/nfl/teams/KC"],
+    ["/games", "/nfl/games"],
+    ["/college/search?query=ole+miss&season=2025", "/college/players?season=2025&q=ole+miss"],
+    ["/college/search?q=texas", "/college/players?q=texas"],
+    ["/methodology", "/sources#methodology"],
+  ])("redirects %s permanently", (from, to) => {
+    const origin = "https://example.org";
+    const response = movedPage(new URL(from, origin));
+    expect(response?.status).toBe(308);
+    expect(response?.headers.get("location")).toBe(origin + to);
   });
 
   test("the old route files are gone and the new ones exist", () => {
@@ -99,7 +93,7 @@ describe("moved routes", () => {
       "games/[id]",
       "college/search",
     ])
-      expect(existsSync(new URL(`src/app/${old}/page.tsx`, root).pathname)).toBe(false);
+      expect(existsSync(pageFor("/" + old))).toBe(false);
     for (const page of [
       "",
       "/nfl",

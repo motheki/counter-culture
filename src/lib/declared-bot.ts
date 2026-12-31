@@ -24,7 +24,7 @@ export function footballCrawler(request: Request): boolean {
     headers.get("accept") === "*/*" &&
     !headers.has("accept-language") &&
     !headers.has("sec-fetch-mode") &&
-    !headers.has("rsc") &&
+    !headers.has("x-voidpages") &&
     /Chrome\/\d+[.\d]* Mobile Safari\//.test(headers.get("user-agent") ?? "") &&
     /^\/(college|nfl)\/(teams|players|games)\/[^/]+$/.test(new URL(request.url).pathname)
   );

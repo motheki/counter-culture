@@ -1,5 +1,4 @@
-/** Next.js server adapter for game insights (win probability, betting lines). */
-import "server-only";
+/** Server adapter for game insights (win probability, betting lines). */
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";

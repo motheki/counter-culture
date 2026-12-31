@@ -36,8 +36,8 @@ describe("UI data safety", () => {
     ])
       expect(hexColor(color)).toBeUndefined();
     expect(teamStyle()).toEqual({});
-    expect(file("src/app/globals.css")).toContain("--team-chart: color-mix");
-    expect(file("src/app/globals.css")).toContain("--team-accent:");
+    expect(file("src/globals.css")).toContain("--team-chart: color-mix");
+    expect(file("src/globals.css")).toContain("--team-accent:");
   });
   test("season and numeric ESPN identifiers validate strictly", () => {
     expect(seasonValue("1920", 2026)).toBe(1920);
@@ -77,7 +77,11 @@ describe("bounded search", () => {
     expect(url.searchParams.get("offset")).toBe("4000");
   });
   test("main pages never load the full dataset; client never loads WASM", () => {
-    for (const page of ["src/app/page.tsx", "src/app/nfl/page.tsx", "src/app/nfl/players/page.tsx"])
+    for (const page of [
+      "pages/index.server.ts",
+      "pages/nfl/index.server.ts",
+      "pages/nfl/players/index.server.ts",
+    ])
       expect(file(page)).not.toContain("getNflDataset");
     expect(file("src/components/home-panels.tsx")).not.toContain("getNflDataset");
     expect(file("src/components/nfl-snapshot.tsx")).not.toContain("getNflDataset");
@@ -91,9 +95,9 @@ describe("chart integrity", () => {
     expect(hasValues([{ label: "2026", value: 0 }])).toBe(true);
   });
   test("charts are lazy, accessible and only mount on request", () => {
-    expect(file("src/components/nfl/metric-chart.tsx")).toContain("dynamic(");
+    expect(file("src/components/nfl/metric-chart.tsx")).toContain("lazy(");
     expect(file("src/components/nfl/nfl-bar-chart.tsx")).toContain("accessibilityLayer");
-    expect(file("src/components/nfl/percentile-radar.tsx")).toContain("dynamic(");
+    expect(file("src/components/nfl/percentile-radar.tsx")).toContain("lazy(");
     // Only the chosen view is mounted, so a chart never loads behind a table.
     expect(file("src/components/nfl/switch-panel.tsx")).toContain(": view?.content");
   });
@@ -168,38 +172,17 @@ describe("standings and results", () => {
   });
 });
 test("the NFL overview draws the playoff bracket above everything but its header", () => {
-  const page = file("src/app/nfl/page.tsx");
+  const page = file("pages/nfl/index.tsx");
   const bracket = page.indexOf("<PlayoffSection");
   expect(bracket).toBeGreaterThan(page.lastIndexOf("<PageHeader"));
   expect(bracket).toBeLessThan(page.indexOf('id="results"'));
   // Shown only when there is one: the overview carries no "not yet" note.
   expect(page).toContain("{bracket && (");
 });
-test("a saved link to the site is named Counter Culture and nothing more", async () => {
-  const layout = file("src/app/layout.tsx");
-  expect(layout).toContain('const NAME = "Counter Culture";');
-  // The title a bookmark takes, and the names a home screen or dock asks for.
-  expect(layout).toContain("title: { default: NAME, template: `%s · ${NAME}` }");
-  expect(layout).toContain("applicationName: NAME");
-  expect(layout).toContain("appleWebApp: { capable: false, title: NAME }");
-  const { default: manifest } = await import("../../src/app/manifest");
-  expect(manifest()).toMatchObject({
+test("a saved link opens in a browser under the site name", () => {
+  expect(JSON.parse(file("public/manifest.webmanifest"))).toMatchObject({
     name: "Counter Culture",
     short_name: "Counter Culture",
     display: "browser",
   });
-});
-test("every data route retains a Suspense shell", () => {
-  for (const path of [
-    "page.tsx",
-    "nfl/page.tsx",
-    "nfl/players/page.tsx",
-    "nfl/players/[id]/page.tsx",
-    "nfl/teams/page.tsx",
-    "nfl/teams/[id]/page.tsx",
-    "nfl/games/page.tsx",
-    "nfl/games/[id]/page.tsx",
-    "nfl/leaders/page.tsx",
-  ])
-    expect(file(`src/app/${path}`)).toMatch(/<Suspense\s+fallback=/);
 });

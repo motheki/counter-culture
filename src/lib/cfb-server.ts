@@ -1,6 +1,4 @@
-/** Next.js server adapter for college football. All reads live in Convex. */
-import "server-only";
-import { cache } from "react";
+/** Server adapter for college football. All reads live in Convex. */
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
@@ -66,17 +64,15 @@ export async function getCfbSeasons() {
 const overview = cached("cfb:overview", bySeason, async (season?: number) =>
   requireFootballResult(await read(api.cfb.overview, seasonArg(season))),
 );
-const requestOverview = cache(overview);
 export async function getCfbOverview(season?: number) {
-  return missingAs(requestOverview(await validSeason(season)), null);
+  return missingAs(overview(await validSeason(season)), null);
 }
 
 const leaders = cached("cfb:leaders", bySeason, async (season?: number) =>
   requireFootballResult(await read(api.cfb.leaders, seasonArg(season))),
 );
-const requestLeaders = cache(leaders);
 export async function getCfbLeaders(season?: number) {
-  return missingAs(requestLeaders(await validSeason(season)), null);
+  return missingAs(leaders(await validSeason(season)), null);
 }
 
 const team = cached(
@@ -85,9 +81,8 @@ const team = cached(
   async (id: string, season?: number) =>
     requireFootballResult(await read(api.cfb.team, { id, ...seasonArg(season) })),
 );
-const requestTeam = cache(team);
 export async function getCfbTeam(id: string, season?: number) {
-  return missingAs(requestTeam(validId(id), await validSeason(season)), null);
+  return missingAs(team(validId(id), await validSeason(season)), null);
 }
 
 const player = cached(
@@ -96,9 +91,8 @@ const player = cached(
   async (id: string, season?: number) =>
     requireFootballResult(await read(api.cfb.player, { id, ...seasonArg(season) })),
 );
-const requestPlayer = cache(player);
 export async function getCfbPlayer(id: string, season?: number) {
-  return missingAs(requestPlayer(validId(id), await validSeason(season)), null);
+  return missingAs(player(validId(id), await validSeason(season)), null);
 }
 
 const search = cached(
@@ -118,10 +112,9 @@ export async function searchCfb(query: string, season?: number) {
 const weeks = cached("cfb:weeks", bySeason, async (season?: number) =>
   requireFootballResult(await read(api.cfb.weeks, seasonArg(season))),
 );
-const requestWeeks = cache(weeks);
 /** Scoreboard weeks of a season and the current one (latest with a result). */
 export async function getCfbWeeks(season?: number) {
-  return missingAs(requestWeeks(await validSeason(season)), null);
+  return missingAs(weeks(await validSeason(season)), null);
 }
 
 export type CfbScoreboardInput = {
@@ -135,7 +128,6 @@ const scoreboard = cached(
   (input: CfbScoreboardInput) => bySeason(input.season),
   async (input: CfbScoreboardInput) => requireFootballResult(await read(api.cfb.scoreboard, input)),
 );
-const requestScoreboard = cache(scoreboard);
 /** One week's games; without `week`, the current week (of `seasonType`). */
 export async function getCfbScoreboard(input: CfbScoreboardInput = {}) {
   const { seasonType, week, subdivision } = input;
@@ -147,7 +139,7 @@ export async function getCfbScoreboard(input: CfbScoreboardInput = {}) {
     throw new NflError("INVALID_REQUEST", 400);
   const season = await validSeason(input.season);
   return missingAs(
-    requestScoreboard(
+    scoreboard(
       Object.fromEntries(
         Object.entries({ season, seasonType, week, subdivision }).filter(
           ([, v]) => v !== undefined,
@@ -166,10 +158,9 @@ const game = cachedBySettled(
   (result) => policy(result.season) === HISTORICAL_CACHE,
   async (id: string) => requireFootballResult(await read(api.cfb.game, { id })),
 );
-const requestGame = cache(game);
 /** A game with its box score; null when no published season has it. */
 export async function getCfbGame(id: string) {
-  return missingAs(requestGame(validId(id)), null);
+  return missingAs(game(validId(id)), null);
 }
 
 const playerGames = cached(
@@ -178,20 +169,18 @@ const playerGames = cached(
   async (id: string, season: number) =>
     requireFootballResult(await read(api.cfb.playerGames, { id, season })),
 );
-const requestPlayerGames = cache(playerGames);
 /** A player's line in each completed game of their team's season; null when
  * the season does not hold the player. */
 export async function getCfbPlayerGames(id: string, season: number) {
-  return missingAs(requestPlayerGames(validId(id), (await validSeason(season))!), null);
+  return missingAs(playerGames(validId(id), (await validSeason(season))!), null);
 }
 
 const teams = cached("cfb:teams", bySeason, async (season?: number) =>
   requireFootballResult(await read(api.cfb.teams, seasonArg(season))),
 );
-const requestTeams = cache(teams);
 /** Division I teams by subdivision and conference, in standings order. */
 export async function getCfbTeams(season?: number) {
-  return missingAs(requestTeams(await validSeason(season)), null);
+  return missingAs(teams(await validSeason(season)), null);
 }
 
 export type CfbPlayersInput = {
@@ -206,7 +195,6 @@ const players = cached(
   (input: CfbPlayersInput) => bySeason(input.season),
   async (input: CfbPlayersInput) => requireFootballResult(await read(api.cfb.players, input)),
 );
-const requestPlayers = cache(players);
 /** FBS players by production, highest first; page with `cursor`. */
 export async function getCfbPlayers(input: CfbPlayersInput = {}) {
   const { group, teamId, cursor, limit } = input;
@@ -218,7 +206,7 @@ export async function getCfbPlayers(input: CfbPlayersInput = {}) {
     throw new NflError("INVALID_REQUEST", 400);
   const season = await validSeason(input.season);
   return missingAs(
-    requestPlayers(
+    players(
       Object.fromEntries(
         Object.entries({
           season,
@@ -248,10 +236,9 @@ const recruiting = cached(
   async (year?: number) =>
     requireFootballResult(await read(api.cfb.recruitingClass, year === undefined ? {} : { year })),
 );
-const requestRecruiting = cache(recruiting);
 /** One recruiting class (the latest stored without `year`); null when absent. */
 export async function getCfbRecruiting(year?: number) {
   if (year !== undefined && (!Number.isInteger(year) || year < 2000 || year > 2100))
     throw new NflError("INVALID_REQUEST", 400);
-  return missingAs(requestRecruiting(year), null);
+  return missingAs(recruiting(year), null);
 }

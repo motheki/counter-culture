@@ -79,7 +79,7 @@ export function CfbPlayersTable({
           {page > 1 ? (
             <Link
               href={pageHref(page - 1)}
-              scroll={false}
+              preserveScroll
               aria-label="Previous page"
               className={pagerButton}
             >
@@ -93,7 +93,7 @@ export function CfbPlayersTable({
           {hasMore ? (
             <Link
               href={pageHref(page + 1)}
-              scroll={false}
+              preserveScroll
               aria-label="Next page"
               className={pagerButton}
             >

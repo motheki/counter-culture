@@ -1,0 +1,1094 @@
+@layer ui-sdk;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--primary);
+  --shadow-elevation-1: var(--elevation-1);
+  --shadow-elevation-2: var(--elevation-2);
+  --shadow-elevation-3: var(--elevation-3);
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
+  --font-sans: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: var(--font-sans);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --card: #f4eadb;
+  --primary: #493b2b;
+  --primary-foreground: #fffaf2;
+  --secondary: #e6d6bf;
+  --muted: #e2d3bd;
+  --muted-foreground: #5b5146;
+  --accent: #ddc8a9;
+  --destructive: #a8321f;
+  --border: #ddd0bd;
+  --input: #7f6a53;
+  --background: #eadfcf;
+  --foreground: #29231b;
+  --card-foreground: #29231b;
+  --popover: #f4eadb;
+  --popover-foreground: #29231b;
+  --secondary-foreground: #493b2b;
+  --accent-foreground: #493b2b;
+  --ring: #8d643a;
+  --chart-1: #8d643a;
+  --chart-2: #516d59;
+  --chart-3: #78617a;
+  --chart-4: #586c83;
+  --chart-5: #9c5038;
+  --sidebar: #e6d6bf;
+  --sidebar-foreground: #29231b;
+  --sidebar-primary: #493b2b;
+  --sidebar-primary-foreground: #fffaf2;
+  --sidebar-accent: #ddc8a9;
+  --sidebar-accent-foreground: #493b2b;
+  --sidebar-border: #ddd0bd;
+  --sidebar-ring: #8d643a;
+  /* Depth: controls sit flat or at level 1, cards and bars at 2, overlays at 3. */
+  --shadow-color: 41 35 27;
+  --elevation-1:
+    0 1px 0 rgb(var(--shadow-color) / 0.04), 0 1px 3px -1px rgb(var(--shadow-color) / 0.12);
+  --elevation-2:
+    0 1px 2px rgb(var(--shadow-color) / 0.06), 0 6px 16px -6px rgb(var(--shadow-color) / 0.2);
+  --elevation-3:
+    0 2px 6px -2px rgb(var(--shadow-color) / 0.14),
+    0 24px 48px -12px rgb(var(--shadow-color) / 0.32);
+  --edge-highlight: transparent;
+  /* Opaque enough that muted text keeps 4.5:1 over any blurred content. */
+  --surface-glass: color-mix(in srgb, var(--card) 88%, transparent);
+  --glass-blur: 18px;
+  --section-bar-height: 2.75rem;
+  /* Space kept between the header and the section bar stuck under it. */
+  --section-bar-gap: 0.5rem;
+  /* Dotted outlines: cards and bars draw --dotted-line, smaller elements
+     inside them the quieter --dotted-edge. Both follow the theme's ink. */
+  --dotted-line: color-mix(in srgb, var(--foreground) 45%, transparent);
+  --dotted-edge: color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+
+/* The card look: a dotted outline and the same soft drop the bars cast. */
+@utility dotted-card {
+  border-width: 1px;
+  --tw-border-style: dotted;
+  border-style: dotted;
+  border-color: var(--dotted-line);
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-2);
+}
+@utility dotted-edge {
+  --tw-border-style: dotted;
+  border-style: dotted;
+  border-color: var(--dotted-edge);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply antialiased bg-background text-foreground;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+  }
+  a {
+    text-decoration-style: dotted;
+    text-underline-offset: 0.2em;
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  html {
+    scroll-padding-top: calc(
+      var(--header-height) + var(--section-bar-gap) + var(--section-bar-height) + 1rem
+    );
+    @apply font-sans;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #211c17;
+    --foreground: #f4eadb;
+    --card: #2c251e;
+    --primary: #e2c49c;
+    --primary-foreground: #211c17;
+    --secondary: #41362b;
+    --muted: #3a3027;
+    --muted-foreground: #c5b49d;
+    --accent: #51412f;
+    --destructive: #f59c86;
+    --border: #594b3d;
+    --input: #96816a;
+    --ring: #e2c49c;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --secondary-foreground: var(--foreground);
+    --accent-foreground: var(--foreground);
+    --sidebar: var(--card);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+    --chart-1: #dfb47e;
+    --chart-2: #a9c5a8;
+    --chart-3: #c9a6cd;
+    --chart-4: #a2bbd6;
+    --chart-5: #eca58c;
+    --shadow-color: 0 0 0;
+    --elevation-1: 0 1px 2px rgb(0 0 0 / 0.3);
+    --elevation-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -6px rgb(0 0 0 / 0.5);
+    --elevation-3: 0 2px 6px -2px rgb(0 0 0 / 0.4), 0 24px 56px -12px rgb(0 0 0 / 0.7);
+    /* Dark surfaces read depth from a lit top edge more than from shadow. */
+    --edge-highlight: rgb(255 248 236 / 0.06);
+    --surface-glass: color-mix(in srgb, var(--card) 86%, transparent);
+  }
+}
+
+/* Team identity is decoration. Raw team colors only tint backgrounds; anything
+   drawn as text, a border or a chart stroke uses --team-accent, whose lightness
+   is clamped per theme so any club color keeps at least 3:1 (usually 4.5:1). */
+.team-surface {
+  --team-color: var(--primary);
+  --team-secondary: var(--team-color);
+  --team-chart: color-mix(in srgb, var(--team-color) 30%, var(--foreground));
+  --team-accent: var(--team-chart);
+}
+@supports (color: oklch(from red l c h)) {
+  .team-surface {
+    --team-accent: oklch(from var(--team-color) min(l, 0.5) min(c, 0.17) h);
+    --team-chart: var(--team-accent);
+  }
+  @media (prefers-color-scheme: dark) {
+    .team-surface {
+      --team-accent: oklch(from var(--team-color) max(l, 0.78) min(c, 0.13) h);
+    }
+  }
+}
+/* A club with a known brand gets its real colors instead of the clamp: one
+   picked for each theme (3:1 on the card), set inline as --team-light/-dark. */
+.team-brand {
+  --team-chart: var(--team-light);
+  --team-accent: var(--team-light);
+}
+@media (prefers-color-scheme: dark) {
+  .team-brand {
+    --team-chart: var(--team-dark);
+    --team-accent: var(--team-dark);
+  }
+}
+/* Two clubs on one chart (a game). Their colors are picked together so they
+   stay apart even when the primaries match; unknown clubs keep the neutral pair. */
+.team-pair {
+  --away-chart: var(--away-light, var(--chart-4));
+  --home-chart: var(--home-light, var(--chart-1));
+}
+@media (prefers-color-scheme: dark) {
+  .team-pair {
+    --away-chart: var(--away-dark, var(--chart-4));
+    --home-chart: var(--home-dark, var(--chart-1));
+  }
+}
+.profile-card {
+  background-image: radial-gradient(
+    ellipse at 100% 0%,
+    color-mix(in srgb, var(--team-color) 12%, transparent),
+    transparent 65%
+  );
+  border-top: 3px solid var(--team-accent);
+}
+.team-card {
+  border-top: 3px solid var(--team-accent);
+}
+
+/* Translucent, blurred surfaces for sticky bars, popovers and the palette. */
+.surface-glass {
+  background-color: var(--card);
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-2);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .surface-glass {
+    background-color: var(--surface-glass);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .surface-glass {
+    background-color: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+.elevation-1 {
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-1);
+}
+.elevation-2 {
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-2);
+}
+.elevation-3 {
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-3);
+}
+/* ---------- Shell ---------- */
+/* Fixed, not sticky: WebKit places a sticky element's route-transition
+   snapshot at its unstuck position, so on a scrolled page Safari dropped the
+   header for the length of every transition. The body reserves its height. */
+body {
+  padding-top: var(--header-height);
+}
+.site-header {
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  z-index: 40;
+  padding-top: env(safe-area-inset-top);
+  border-bottom: 1px dotted var(--dotted-line);
+  /* The corners that face the page are rounded like its cards; the ones on
+     the screen edge stay square. */
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+  /* Flat at the top of the page, lifted once content scrolls under it. */
+  box-shadow: inset 0 1px 0 var(--edge-highlight);
+  transition: box-shadow 160ms ease-out;
+}
+.site-header[data-elevated] {
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-2);
+}
+/* Below the wide layout the league switch sits in the middle of the row: the
+   outer columns share what is left equally, so the switch is centred on the
+   screen whatever the mark and the search control measure. Each column still
+   grows to fit what it holds, so the switch would move over before anything
+   ran under it; the wordmark joins the mark at the width where it fits
+   without that. The section tabs take a row of their own. */
+.site-header-inner {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 0.75rem;
+  max-width: 1480px;
+  margin-inline: auto;
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}
+.brand-link {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  justify-self: start;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--header-row);
+  border-radius: var(--radius-md);
+}
+.league-switch {
+  grid-area: 1 / 2;
+}
+.header-search {
+  display: flex;
+  grid-area: 1 / 3;
+  justify-self: end;
+  align-items: center;
+  /* The control is a 2.75rem target around a 1.25rem icon; the icon, not the
+     target's edge, lines up with the page's gutter, as the mark does opposite. */
+  margin-inline-end: -0.75rem;
+}
+.league-switch .league-link {
+  display: inline-flex;
+  align-items: center;
+  height: 2.25rem;
+  padding-inline: 0.75rem;
+  border-radius: calc(var(--radius-md) - 2px);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+.league-switch .league-link:hover {
+  color: var(--foreground);
+}
+/* The active league is drawn from the page's league root so the prerendered
+   shell is right before any script runs; aria-current follows on hydration.
+   Next keeps a visited route mounted but hidden (inline display: none), so a
+   hidden league root must not count. */
+.league-link[aria-current],
+:root:has([data-league-root="nfl"]:not([style*="display: none"])) .league-link[data-league="nfl"],
+:root:has([data-league-root="college"]:not([style*="display: none"]))
+  .league-link[data-league="college"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: var(--elevation-1);
+}
+.league-tabs {
+  display: none;
+  grid-area: 2 / 1 / auto / -1;
+  /* An item defaults to its content's width; without this the tab row
+     widens the page on phones instead of scrolling inside itself. */
+  min-width: 0;
+  height: 2.5rem;
+  margin-inline: -0.25rem;
+}
+:root:has([data-league-root="nfl"]:not([style*="display: none"]))
+  .league-tabs[data-league-tabs="nfl"],
+:root:has([data-league-root="college"]:not([style*="display: none"]))
+  .league-tabs[data-league-tabs="college"] {
+  display: block;
+}
+.section-tab {
+  --tab-pad: 0.5rem;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--tab-pad);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  border-radius: var(--radius-sm);
+}
+.section-tab:hover {
+  color: var(--foreground);
+}
+.section-tab[aria-current="page"] {
+  color: var(--foreground);
+}
+.section-tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--tab-pad);
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+.search-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  font-size: 0.875rem;
+}
+.search-trigger:hover {
+  background: var(--accent);
+}
+/* Inside the header row, a focus ring drawn outside a control is clipped by
+   the top of the viewport and crosses the header's bottom border. */
+.brand-link:focus-visible,
+.league-link:focus-visible,
+.section-tab:focus-visible,
+.search-trigger:focus-visible {
+  outline-offset: -2px;
+}
+.search-trigger-label,
+.search-trigger-kbd {
+  display: none;
+}
+:root {
+  --header-row: 3rem;
+  --header-height: calc(env(safe-area-inset-top) + var(--header-row) + 1px);
+}
+:root:has([data-league-root]:not([style*="display: none"])) {
+  --header-height: calc(env(safe-area-inset-top) + var(--header-row) + 2.5rem + 1px);
+}
+@media (min-width: 64rem) {
+  :root,
+  :root:has([data-league-root]:not([style*="display: none"])) {
+    --header-row: 3.5rem;
+    --header-height: calc(env(safe-area-inset-top) + var(--header-row) + 1px);
+  }
+  .site-header-inner {
+    display: flex;
+    column-gap: 1.25rem;
+    padding-inline: max(2.5rem, env(safe-area-inset-left)) max(2.5rem, env(safe-area-inset-right));
+  }
+  .section-tab {
+    --tab-pad: 0.625rem;
+  }
+  .league-tabs {
+    height: var(--header-row);
+    margin-inline: 0;
+    min-width: 0;
+  }
+  .header-search {
+    margin-inline: auto 0;
+  }
+  .search-trigger {
+    width: auto;
+    min-width: 15rem;
+    justify-content: flex-start;
+    padding-inline: 0.75rem;
+    border: 1px dotted var(--input);
+    background: var(--card);
+    color: var(--muted-foreground);
+  }
+  .search-trigger-label {
+    display: inline;
+  }
+  .search-trigger-kbd {
+    display: inline-flex;
+    margin-inline-start: auto;
+    padding: 0.0625rem 0.375rem;
+    border: 1px dotted var(--dotted-edge);
+    border-radius: var(--radius-sm);
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+}
+.site-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1480px;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 1.25rem max(1rem, env(safe-area-inset-right)) 2.5rem max(1rem, env(safe-area-inset-left));
+}
+@media (min-width: 40rem) {
+  .site-main {
+    padding: 1.5rem max(2rem, env(safe-area-inset-right)) 3rem max(2rem, env(safe-area-inset-left));
+  }
+}
+@media (min-width: 64rem) {
+  .site-main {
+    padding-inline: max(2.5rem, env(safe-area-inset-left)) max(2.5rem, env(safe-area-inset-right));
+  }
+}
+.site-footer {
+  border-top: 1px dotted var(--dotted-line);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--background);
+  /* Clear Safari's floating toolbar and the home indicator. */
+  padding-top: 2rem;
+  padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+}
+.section-bar {
+  position: sticky;
+  top: calc(var(--header-height) + var(--section-bar-gap));
+  z-index: 30;
+  height: var(--section-bar-height);
+  display: flex;
+  align-items: center;
+  margin-inline: -0.25rem;
+  border-radius: var(--radius-lg);
+  border: 1px dotted var(--dotted-line);
+}
+/* Once stuck, the gap between the header and the bar would show the page
+   scrolling past; a band of page background closes it. Offsets measure from
+   the padding box, so the band is lifted by the border's width to end at the
+   bar's outer edge instead of covering its top border. */
+.section-bar::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 1px);
+  height: var(--section-bar-gap);
+  background: var(--background);
+  pointer-events: none;
+}
+/* An in-page filter drawn like the section bar, but not sticky. */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--section-bar-height);
+  border-radius: var(--radius-lg);
+  border: 1px dotted var(--dotted-line);
+  background: var(--card);
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-2);
+}
+/* A section-bar jump focuses its section so keyboard and screen reader users
+   continue from there. The section is not a control, so it draws no ring.
+   The root's scroll-padding-top alone keeps jump targets clear of the header
+   and bar; a scroll-margin on the target as well would add the offset twice. */
+.section-target:focus {
+  outline: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------- Home hero ----------
+   A football drawn in WebGL with cards on a ring around it. The stage and the
+   page content share one grid cell: on phones the stage scrolls away under the
+   title, on wide screens it stays pinned and the content scrolls over its left
+   side. The script reads the two `.hero-slot` boxes to learn where the ball
+   and its ring go, so the layout is decided here. */
+.home-scene {
+  --stage-height: clamp(22rem, 60svh, 29rem);
+  --stage-gutter: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.hero-stage,
+.home-content {
+  grid-area: 1 / 1;
+}
+.hero-stage {
+  position: relative;
+  z-index: 0;
+  height: var(--stage-height);
+  /* Out to the edge of the page, so a card leaving the ring leaves the screen. */
+  margin-inline: calc(-1 * var(--stage-gutter));
+  overflow: clip;
+  pointer-events: none;
+}
+.home-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1rem;
+  /* Only the content's own blocks take the pointer: the cards show through the gaps. */
+  pointer-events: none;
+}
+.home-hero {
+  min-height: var(--stage-height);
+  padding-top: 0.5rem;
+}
+.home-hero > *,
+.home-panels > * {
+  pointer-events: auto;
+}
+.home-panels {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.hero-slot {
+  position: absolute;
+  inset: 6rem var(--stage-gutter) 0.5rem;
+  visibility: hidden;
+}
+.hero-ball {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* Cards behind the ball stack under 20, cards in front above it. */
+  z-index: 20;
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+  will-change: transform;
+}
+.hero-stage:not([data-state="loading"]) .hero-ball {
+  opacity: 1;
+}
+.hero-ball canvas,
+.hero-ball-flat {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero-ball-flat {
+  scale: var(--ball-scale, 1);
+}
+.hero-orbit {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hero-seat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: auto;
+  will-change: transform, opacity;
+}
+/* A phone has room for four. */
+.hero-seat:nth-child(n + 5) {
+  display: none;
+}
+.hero-card {
+  display: flex;
+  width: 13.5rem;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--foreground);
+  animation: hero-card-in 320ms var(--motion-ease) backwards;
+  animation-delay: calc(var(--seat) * 45ms);
+  transition:
+    opacity 150ms ease-in,
+    scale 150ms ease-in;
+}
+.hero-card:hover {
+  background: color-mix(in srgb, var(--accent) 45%, var(--card));
+}
+.hero-orbit[data-leaving] .hero-card {
+  opacity: 0;
+  scale: 0.9;
+}
+@keyframes hero-card-in {
+  from {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+.hero-bar {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+}
+.hero-bar-track {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+.hero-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 0.5rem;
+  border-radius: inherit;
+  background: var(--chart-1);
+}
+.hero-bar:nth-child(2) .hero-bar-fill {
+  background: var(--chart-2);
+}
+.hero-bar:nth-child(3) .hero-bar-fill {
+  background: var(--chart-4);
+}
+/* A result: the winner at full strength, the loser stepped back. */
+.hero-side {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--muted-foreground);
+}
+.hero-side[data-won] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.hero-pause {
+  position: absolute;
+  right: var(--stage-gutter);
+  bottom: 0.25rem;
+  z-index: 40;
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--muted-foreground);
+  pointer-events: auto;
+}
+.hero-pause:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.hero-pause svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* Nothing moves by itself under reduced motion, so there is nothing to pause. */
+@media (prefers-reduced-motion: reduce) {
+  .hero-pause {
+    display: none;
+  }
+}
+@media (min-width: 40rem) {
+  .home-scene {
+    --stage-gutter: 2rem;
+  }
+  .hero-seat:nth-child(n + 5) {
+    display: block;
+  }
+  .hero-slot {
+    top: 7rem;
+  }
+}
+@media (min-width: 64rem) {
+  .home-scene {
+    --stage-height: calc(100svh - var(--header-height) - 1.5rem);
+    --stage-gutter: 2.5rem;
+  }
+  .hero-stage {
+    position: sticky;
+    top: var(--header-height);
+  }
+  /* The first panel shows under the opening, so the page reads as continuing. */
+  .home-hero {
+    min-height: calc(var(--stage-height) - 9rem);
+    padding-top: 1.5rem;
+  }
+  .home-panels {
+    width: min(56%, 46rem);
+  }
+  .hero-slot[data-ball-slot="all"] {
+    inset: 8.5rem 6% 10rem;
+  }
+  /* Beside the panels: their right edge, then a gap. */
+  .hero-slot[data-ball-slot="league"] {
+    inset: 1.5rem var(--stage-gutter) 1.5rem calc(min(56%, 46rem + var(--stage-gutter)) + 1.5rem);
+  }
+}
+
+/* ---------- Entity images ---------- */
+.entity-image {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+.entity-image[data-kind="headshot"] {
+  border-radius: 9999px;
+}
+.entity-image[data-kind="logo"] {
+  border-radius: 22%;
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.entity-image img {
+  width: 100%;
+  height: 100%;
+  transition: opacity 180ms ease-out;
+}
+.entity-image[data-kind="headshot"] img {
+  object-fit: cover;
+  object-position: 50% 15%;
+}
+.entity-image[data-kind="logo"] img {
+  object-fit: contain;
+  padding: 8%;
+}
+.entity-image[data-state="loading"] img {
+  opacity: 0;
+}
+
+/* ---------- Data tables ---------- */
+.data-table {
+  --table-bg: var(--background);
+  --fade: 2.5rem;
+}
+[data-slot="card"] .data-table,
+.surface-glass .data-table {
+  --table-bg: var(--card);
+}
+.data-table[data-overflow-end] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
+}
+.data-table[data-sticky-first] :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--table-bg);
+}
+.data-table[data-sticky-first][data-overflow-start] :is(th, td):first-child {
+  box-shadow: 10px 0 10px -10px rgb(var(--shadow-color) / 0.35);
+  padding-right: 0.75rem;
+}
+.data-table[data-sticky-first] tr:hover > :first-child {
+  background: color-mix(in srgb, var(--muted) 50%, var(--table-bg));
+}
+
+/* ---------- Search ---------- */
+.palette-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  font-size: 1rem;
+  outline: none;
+}
+.palette-input::placeholder {
+  color: var(--muted-foreground);
+}
+.search-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.search-option[data-highlighted] {
+  background: var(--accent);
+}
+.search-option-enter {
+  visibility: hidden;
+  color: var(--muted-foreground);
+}
+.search-option[data-highlighted] .search-option-enter {
+  visibility: visible;
+}
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  /* The palette's mat (below) is this dim over the page colour: change both. */
+  background: rgb(var(--shadow-color) / 0.28);
+  transition: opacity 150ms;
+  /* Touch screens open the palette without a scroll lock: a drag here or on
+     the panel must not scroll the page. The list still scrolls itself. */
+  touch-action: none;
+}
+.palette-backdrop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+.palette {
+  position: fixed;
+  z-index: 61;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  width: min(36rem, calc(100vw - 1.5rem));
+  max-height: min(30rem, calc(var(--visual-viewport-height, 100dvh) - 2rem));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px dotted var(--dotted-line);
+  border-radius: var(--radius-xl);
+  color: var(--foreground);
+  /* The last shadow is a mat in the colour of the dimmed page, as wide as the
+     corner cut-outs are deep. Without it, page text that happens to start at
+     the panel's edge shows beside a rounded corner as a stray bright fragment
+     (the home heading did). Under the elevation shadow it is not seen itself. */
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-3),
+    0 0 0 0.5rem color-mix(in srgb, rgb(var(--shadow-color)) 28%, var(--background));
+  transition:
+    opacity 140ms,
+    translate 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  touch-action: none;
+}
+@media (min-width: 40rem) {
+  .palette {
+    top: 12vh;
+  }
+}
+.palette:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: -50% -6px;
+}
+.palette-input {
+  height: 3.25rem;
+}
+.palette-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 0.375rem 0.375rem;
+}
+.segmented {
+  position: relative;
+  display: inline-flex;
+  padding: 0.125rem;
+  border-radius: var(--radius-md);
+  background: var(--secondary);
+}
+.segmented-item {
+  position: relative;
+  z-index: 1;
+  height: 2rem;
+  padding-inline: 0.75rem;
+  border-radius: calc(var(--radius-md) - 2px);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.segmented-item[data-checked] {
+  color: var(--foreground);
+}
+/* ui-sdk measures the checked item and publishes its box as variables. */
+.segmented-indicator {
+  position: absolute;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  width: var(--segmented-control-indicator-width);
+  height: var(--segmented-control-indicator-height);
+  border-radius: calc(var(--radius-md) - 2px);
+  background: var(--card);
+  box-shadow: var(--elevation-1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .segmented-indicator {
+    transition:
+      left 160ms,
+      width 160ms;
+  }
+}
+
+/* Grouped tables under "All" preview each group's top rows (PREVIEW_ROWS), and
+   long tables in a RowPreview show their first rows until expanded. */
+[data-preview] tbody tr:nth-child(n + 5),
+[data-preview-rows="10"] tbody tr:nth-child(n + 11) {
+  display: none;
+}
+
+:root {
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  #main-content {
+    min-width: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .filter-select-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px dotted var(--input);
+    border-radius: var(--radius-md);
+    background: var(--card);
+    font-size: 0.875rem;
+    text-align: start;
+  }
+  .filter-select-trigger[data-disabled] {
+    opacity: 0.5;
+  }
+  .filter-select-trigger[data-open] {
+    outline: 2px solid var(--primary);
+  }
+  .filter-select-content {
+    min-width: var(--anchor-width);
+    max-width: min(28rem, calc(100vw - 2rem));
+    max-height: min(20rem, var(--available-height));
+    overflow: auto;
+    padding: 0.375rem;
+    border: 1px dotted var(--dotted-line);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: var(--elevation-3);
+  }
+  .filter-select-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .filter-select-item[data-highlighted] {
+    background: var(--accent);
+  }
+  .filter-select-item[data-selected] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .filter-select-item[data-disabled] {
+    opacity: 0.5;
+  }
+}
+
+.info-popover {
+  z-index: 50;
+  max-width: min(20rem, calc(100vw - 2rem));
+  padding: 0.625rem 0.75rem;
+  border: 1px dotted var(--dotted-line);
+  border-radius: var(--radius-md);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--foreground);
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-3);
+}
+.palette [data-slot="command-empty"]:empty,
+.palette [data-slot="command-status"]:empty {
+  display: none;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import Link from "next/link";
+import { Link } from "@void/react";
 import { EntityImage } from "@/components/data/entity-image";
 import { useHeroStage } from "@/components/hero/hero-stage";
 import {

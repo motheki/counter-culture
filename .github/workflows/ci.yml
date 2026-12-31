@@ -39,8 +39,15 @@ jobs:
       - name: Check
         run: bun run check
 
-      # The address is never contacted: no page is rendered from data at build time.
+      # The address is never contacted. Only server code may contain it.
       - name: Build
-        run: bun run build
+        run: |
+          bun run build
+          worker=.cloudflare/output/v1/workers/default
+          grep -rFq "$NEXT_PUBLIC_CONVEX_URL" "$worker/bundle"
+          if grep -rFl "$NEXT_PUBLIC_CONVEX_URL" "$worker/assets"; then
+            echo "The backend address is present in the browser build."
+            exit 1
+          fi
         env:
           NEXT_PUBLIC_CONVEX_URL: https://synthetic-offline.invalid

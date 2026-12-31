@@ -1,11 +1,8 @@
-import "server-only";
-import type { ReactNode } from "react";
+import type { Props } from "../../pages/index.server";
+import { use, type ReactNode } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { ArrowRight } from "lucide-react";
-import { getNflSnapshot } from "@/lib/nfl-server";
-import { getNflTeams } from "@/lib/nfl-teams-server";
-import { getCfbSnapshot } from "@/lib/cfb-server";
-import type { NflGame, NflTeam } from "@/lib/nfl-types";
+import type { NflGame } from "@/lib/nfl-types";
 import { leagueById, type LeagueId } from "@/components/layout/nav-config";
 import { RankedList } from "@/components/data/ranked-list";
 import { ScoreTiles } from "@/components/nfl/score-tiles";
@@ -82,17 +79,8 @@ function Unavailable() {
 
 const TILE_GRID = "grid-cols-2 sm:grid-cols-3 xl:grid-cols-2";
 
-export async function NflPanel() {
-  let snapshot;
-  let teams: NflTeam[] = [];
-  try {
-    snapshot = await getNflSnapshot();
-    if (snapshot) teams = await getNflTeams(snapshot.season).catch(() => []);
-  } catch {
-    return (
-      <LeaguePanel league="nfl" snapshotTitle="Latest" snapshot={<Unavailable />} leaders={null} />
-    );
-  }
+export function NflPanel({ nfl }: Pick<Props, "nfl">) {
+  const { snapshot, teams } = use(nfl);
   if (!snapshot)
     return (
       <LeaguePanel league="nfl" snapshotTitle="Latest" snapshot={<Unavailable />} leaders={null} />
@@ -156,13 +144,8 @@ export async function NflPanel() {
   );
 }
 
-export async function CollegePanel() {
-  let snapshot;
-  try {
-    snapshot = await getCfbSnapshot();
-  } catch {
-    snapshot = undefined;
-  }
+export function CollegePanel({ college }: Pick<Props, "college">) {
+  const snapshot = use(college);
   if (!snapshot)
     return (
       <LeaguePanel

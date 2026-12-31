@@ -2,7 +2,7 @@ import { currentFootballSeason, gameSeason, HISTORICAL_CACHE } from "./football/
 
 /**
  * Which responses Cloudflare may keep and answer with before the Worker runs
- * (`cache` in cloudflare.config.ts). A kept response costs the Worker nothing,
+ * (`cache` in void.config.ts). A kept response costs the Worker nothing,
  * where rendering a page costs many times what the plan allows a request.
  *
  * Every page is the same for whoever asks, and its address, query string
@@ -32,7 +32,14 @@ const SAME_FOR_ALL = new Set([200, 301, 302, 307, 308, 404]);
 export function keptAtEdge(request: Request, response: Response): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   const { pathname } = new URL(request.url);
-  if (pathname.startsWith("/api/") || pathname.startsWith("/_next/")) return false;
+  if (pathname.startsWith("/api/") || pathname.startsWith("/assets/")) return false;
+  // After middleware, Void turns a manual redirect into a no-store 200.
+  if (response.headers.has("location") && request.headers.get("X-VoidPages-Redirect") === "manual")
+    return false;
+  // Void marks stale-build reloads, streamed data and error boundaries no-store.
+  // A CDN override would let those responses displace normal page data.
+  if (/(?:^|,)\s*(?:private|no-store)\b/i.test(response.headers.get("cache-control") ?? ""))
+    return false;
   return SAME_FOR_ALL.has(response.status) && !response.headers.has("set-cookie");
 }
 

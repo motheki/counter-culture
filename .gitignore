@@ -1,6 +1,5 @@
 /data/
 /node_modules/
-/.next*/
 /.convex/
 /.tooling-verification/
 /coverage/
@@ -24,6 +23,8 @@
 /devenv.local.nix
 /devenv.local.yaml
 /dist/
-.vinext/
+.void/
+.void-wrangler.jsonc
+.wrangler/
 .cloudflare/
 .dev.vars*

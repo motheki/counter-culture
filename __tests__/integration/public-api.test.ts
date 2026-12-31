@@ -1,3 +1,4 @@
+import { route } from "./route";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 // Exercise real server validation + routes, stub only I/O/cache boundaries.
@@ -23,14 +24,16 @@ const invalidate = vi.fn(() => {});
 // Stands in for the data cache: runs the read, and records an entry only for a
 // read that returned, as the cache stores nothing for one that throws.
 const stored = vi.fn<(keys: string[], options: unknown) => void>(() => {});
-type Read = (...args: unknown[]) => Promise<unknown>;
-const unstable_cache =
-  (read: Read, keys: string[], options: unknown): Read =>
-  async (...args) => {
-    const result = await read(...args);
-    stored(keys, options);
-    return result;
-  };
+const remember = async (
+  name: string,
+  _args: unknown[],
+  read: () => Promise<unknown>,
+  entry: (result: unknown) => unknown,
+) => {
+  const result = await read();
+  stored([name], entry(result));
+  return result;
+};
 const answer = vi.fn<(question: string, season?: number) => Promise<unknown>>(async () => ({
   title: "Test",
   season: 2025,
@@ -48,25 +51,24 @@ const answer = vi.fn<(question: string, season?: number) => Promise<unknown>>(as
   sources: [],
   explanation: "Test",
 }));
-vi.doMock("server-only", () => ({}));
-vi.doMock("next/cache", () => ({ unstable_cache, revalidateTag: invalidate }));
+vi.doMock("../../src/lib/football/memory-cache", () => ({ remember, invalidateTag: invalidate }));
 vi.doMock("../../src/lib/convex-store", () => ({
   createConvexNflStore: () => store,
   answerConvexQuestion: answer,
 }));
-const { GET: dataset } = await import("../../src/app/api/nfl/route");
-const { GET: search } = await import("../../src/app/api/nfl/players/route");
-const { GET: player } = await import("../../src/app/api/nfl/players/[id]/route");
-const { GET: team } = await import("../../src/app/api/nfl/teams/[id]/route");
-const { GET: game } = await import("../../src/app/api/nfl/games/[id]/route");
-const { GET: plays } = await import("../../src/app/api/nfl/games/[id]/plays/route");
-const { GET: ask } = await import("../../src/app/api/nfl/ask/route");
+const dataset = route((await import("../../routes/api/nfl")).GET);
+const search = route((await import("../../routes/api/nfl/players")).GET);
+const player = route((await import("../../routes/api/nfl/players/[id]")).GET);
+const team = route((await import("../../routes/api/nfl/teams/[id]")).GET);
+const game = route((await import("../../routes/api/nfl/games/[id]")).GET);
+const plays = route((await import("../../routes/api/nfl/games/[id]/plays")).GET);
+const ask = route((await import("../../routes/api/nfl/ask")).GET);
 const { getNflDirectory, searchPlayers } = await import("../../src/lib/nfl-server");
 const { footballCacheControl, footballCachePolicy, currentFootballSeason } =
   await import("../../src/lib/football/cache-policy");
 const { nflErrorResponse, NflError } = await import("../../src/lib/nflread");
-const { GET: cron } = await import("../../src/app/api/cron/nfl/route");
-const { POST: revalidate } = await import("../../src/app/api/nfl/revalidate/route");
+const cron = route((await import("../../routes/api/cron/nfl")).GET);
+const revalidate = route((await import("../../routes/api/nfl/revalidate")).POST);
 const request = (path: string, authorization?: string) =>
   new Request(`http://localhost${path}`, {
     headers: authorization === undefined ? {} : { authorization },
@@ -74,6 +76,7 @@ const request = (path: string, authorization?: string) =>
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const season2025 = {
   revalidate: footballCachePolicy(2025).revalidate,
+  expire: footballCachePolicy(2025).expire,
   tags: ["football", "football:season:2025"],
 };
 beforeEach(() => {
@@ -218,8 +221,7 @@ test("a career awaiting its published record is asked for once, then read again"
   });
   expect(store.readPlayerCareer).toHaveBeenCalledWith("roster-aaaaaaaaaaaaaaaaaaaa");
   expect(store.getPlayerProfile).toHaveBeenCalledTimes(2);
-  expect(kept(["nfl:player", "settled"])[0]?.[1]).toMatchObject(day);
-  expect(kept(["nfl:player"])).toEqual([]);
+  expect(kept(["nfl:player"])[0]?.[1]).toMatchObject(day);
 
   // Nothing could be read: the roster entry is shown and kept only briefly.
   stored.mockClear();
@@ -384,17 +386,15 @@ test("cache invalidation authenticates and scopes normal refreshes; global flush
   ];
   expect(await response.json()).toEqual({ revalidated: true, tags: scoped });
   expect(invalidate).toHaveBeenCalledTimes(scoped.length);
-  for (const tag of scoped) expect(invalidate).toHaveBeenCalledWith(tag, { expire: 0 });
-  expect(invalidate).not.toHaveBeenCalledWith("football", { expire: 0 });
+  for (const tag of scoped) expect(invalidate).toHaveBeenCalledWith(tag);
+  expect(invalidate).not.toHaveBeenCalledWith("football");
   invalidate.mockClear();
   await revalidate(request("/api/nfl/revalidate", "Bearer synthetic-secret"));
-  expect(invalidate).toHaveBeenCalledWith(`football:season:${currentFootballSeason()}`, {
-    expire: 0,
-  });
-  expect(invalidate).not.toHaveBeenCalledWith("football", { expire: 0 });
+  expect(invalidate).toHaveBeenCalledWith(`football:season:${currentFootballSeason()}`);
+  expect(invalidate).not.toHaveBeenCalledWith("football");
   invalidate.mockClear();
   await revalidate(request("/api/nfl/revalidate?all=true", "Bearer synthetic-secret"));
   expect(invalidate).toHaveBeenCalledTimes(1);
-  expect(invalidate).toHaveBeenCalledWith("football", { expire: 0 });
+  expect(invalidate).toHaveBeenCalledWith("football");
   for (const read of Object.values(store)) expect(read).not.toHaveBeenCalled();
 });

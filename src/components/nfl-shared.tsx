@@ -5,7 +5,7 @@ import { EntityImage, type EntityImageSize } from "@/components/data/entity-imag
 import { StatGrid } from "@/components/data/stat-grid";
 import { PageHeader } from "@/components/layout/page-header";
 import type { Crumb } from "@/components/layout/breadcrumbs";
-import { PageSkeleton } from "@/components/layout/page-skeleton";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { formatMetric, formatYear } from "@/lib/format";
 import { metricLabel, metricCategoryLabel } from "@/lib/football/position-metrics";
 
@@ -60,18 +60,15 @@ export function PageHeading({
 }) {
   return <PageHeader title={title} breadcrumbs={breadcrumbs} actions={children} />;
 }
-/** Text-free loading state; the title is announced, not shown. */
-export function NflLoading({
-  title = "NFL statistics",
-  embedded = false,
-}: {
-  title?: string;
-  embedded?: boolean;
-}) {
+export function NflUnavailable({ title = "Statistics unavailable" }: { title?: string }) {
   return (
-    <div data-testid="nfl-loading">
-      <PageSkeleton label={`Loading ${title}`} header={!embedded} />
-    </div>
+    <section className="flex flex-col gap-6" data-testid="nfl-data-error">
+      <PageHeader title={title} />
+      <Alert>
+        <AlertTitle>Data is temporarily unavailable</AlertTitle>
+        <AlertDescription>Please try again shortly.</AlertDescription>
+      </Alert>
+    </section>
   );
 }
 export function Metrics({

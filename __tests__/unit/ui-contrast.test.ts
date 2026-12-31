@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { readFileSync } from "node:fs";
 
-const css = readFileSync(new URL("../../src/app/globals.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../../src/globals.css", import.meta.url), "utf8");
 
 function tokens(block: string): Record<string, string> {
   return Object.fromEntries(

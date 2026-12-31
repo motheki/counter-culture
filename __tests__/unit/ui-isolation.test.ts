@@ -22,10 +22,10 @@ const retired = [
 const specifier = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"'\n]+)\1/g;
 test("retired draft components stay removed, and no production module imports test fixtures", () => {
   for (const file of retired) expect(existsSync(`${root}src/components/${file}`)).toBe(false);
-  expect(existsSync(`${root}src/app/ui-fixture`)).toBe(false);
+  expect(existsSync(`${root}pages/ui-fixture`)).toBe(false);
   const obsolete = new Set(retired.map((file) => file.replace(/\.tsx?$/, "")));
   const violations: string[] = [];
-  for (const path of globSync("src/**/*.{ts,tsx}", { cwd: root })) {
+  for (const path of globSync("{src,pages,routes,middleware}/**/*.{ts,tsx}", { cwd: root })) {
     for (const [, , target] of readFileSync(root + path, "utf8").matchAll(specifier)) {
       if (
         target.includes("__tests__") ||

@@ -1,7 +1,7 @@
 "use client";
 
 import { IntentLink as Link } from "@/components/intent-link";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@void/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { useAsyncOptions } from "@ui-sdk/react/async-options";
@@ -111,7 +111,7 @@ export function SearchPalette() {
   function runSearch() {
     if (query.trim().length < SUGGEST_MIN_LENGTH) return;
     close();
-    router.push(searchPageHref(query, scope));
+    void router.visit(searchPageHref(query, scope));
   }
 
   return (

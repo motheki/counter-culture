@@ -1,15 +1,12 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { lazy } from "react";
 import { ChartFrame } from "@/components/data/chart-frame";
-import { Skeleton } from "@/components/ui/skeleton";
+
 import type { WinPoint } from "@/components/data/win-probability-chart";
 import { AWAY_COLOR, HOME_COLOR } from "@/components/data/win-probability-format";
 
-const Chart = dynamic(() => import("@/components/data/win-probability-chart"), {
-  ssr: false,
-  loading: () => <Skeleton className="size-full" aria-label="Loading chart" />,
-});
+const Chart = lazy(() => import("@/components/data/win-probability-chart"));
 
 export function WinProbability({
   points,

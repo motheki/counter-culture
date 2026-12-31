@@ -1,17 +1,14 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { lazy } from "react";
 import { useId, useState } from "react";
 import { ChartViewport } from "@/components/chart-viewport";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
-import { Skeleton } from "@/components/ui/skeleton";
+
 import type { StatKind } from "@/lib/format";
 import type { BarPoint } from "@/components/nfl/nfl-bar-chart";
 
-const BarChart = dynamic(() => import("@/components/nfl/nfl-bar-chart"), {
-  ssr: false,
-  loading: () => <Skeleton className="size-full" aria-label="Loading chart" />,
-});
+const BarChart = lazy(() => import("@/components/nfl/nfl-bar-chart"));
 
 export type ChartSeries = {
   key: string;

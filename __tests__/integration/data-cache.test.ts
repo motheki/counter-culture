@@ -1,113 +1,88 @@
-import { beforeEach, expect, test, vi } from "vite-plus/test";
-// The data cache is replaced by a map that never expires.
-type Read = (...args: unknown[]) => Promise<unknown>;
-const entries = new Map<string, { value: unknown; revalidate: number; tags: string[] }>();
-vi.doMock("next/cache", () => ({
-  unstable_cache:
-    (read: Read, keys: string[], options: { revalidate: number; tags: string[] }): Read =>
-    async (...args) => {
-      const key = JSON.stringify([keys, args]);
-      const hit = entries.get(key);
-      if (hit) return hit.value;
-      const value = await read(...args);
-      entries.set(key, { value, ...options });
-      return value;
-    },
-}));
-const { cached, cachedBySettled } = await import("../../src/lib/football/data-cache");
-const entry = (...keys: unknown[]) => entries.get(JSON.stringify(keys));
-beforeEach(() => entries.clear());
+import { afterAll, afterEach, expect, test, vi } from "vite-plus/test";
+import { createTestEnv } from "void/testing";
+import { cached, cachedBySettled } from "../../src/lib/football/data-cache";
+import { invalidateTag, pageRead } from "../../src/lib/football/memory-cache";
 
-test("a read is stored under its name and arguments, with that call's lifetime and tags", async () => {
-  const read = vi.fn(async (id: string, season?: number) => ({ id, season }));
+const app = await createTestEnv();
+afterAll(() => app.dispose());
+afterEach(() => vi.useRealTimers());
+
+test("requests share completed reads by name and arguments until their tag is invalidated", async () => {
+  const read = vi.fn(async (year: number) => ({ year }));
   const team = cached(
     "team",
-    (_id: string, season?: number) => ({
-      life: { revalidate: season ? 86400 : 300 },
-      tags: [`season:${season}`],
-    }),
-    read,
-  );
-  expect(await team("7", 2024)).toEqual({ id: "7", season: 2024 });
-  expect(await team("7", 2024)).toEqual({ id: "7", season: 2024 });
-  expect(await team("7")).toEqual({ id: "7", season: undefined });
-  expect(read).toHaveBeenCalledTimes(2);
-  expect(entry(["team"], ["7", 2024])).toMatchObject({ revalidate: 86400, tags: ["season:2024"] });
-  expect(entry(["team"], ["7"])).toMatchObject({ revalidate: 300, tags: ["season:undefined"] });
-});
-
-const lives = { settled: { revalidate: 86400 }, open: { revalidate: 300 } };
-test("a result that is not settled is read once and kept for the short lifetime", async () => {
-  const read = vi.fn(async (id: string) => ({ id, final: false }));
-  const game = cachedBySettled(
-    "game",
-    (id) => [`game:${id}`],
-    lives,
-    (result) => result.final,
-    read,
-  );
-  expect(await game("1")).toEqual({ id: "1", final: false });
-  expect(await game("1")).toEqual({ id: "1", final: false });
-  expect(read).toHaveBeenCalledTimes(1);
-  expect(entry(["game", "settled"], ["1"])).toEqual({
-    value: null,
-    revalidate: 86400,
-    tags: ["game:1"],
-  });
-  expect(entry(["game"], ["1"])).toEqual({
-    value: { id: "1", final: false },
-    revalidate: 300,
-    tags: ["game:1"],
-  });
-});
-
-test("a settled result is kept for the long lifetime alone", async () => {
-  const read = vi.fn(async (id: string) => ({ id, final: true }));
-  const game = cachedBySettled(
-    "game",
-    (id) => [`game:${id}`],
-    lives,
-    (result) => result.final,
-    read,
-  );
-  expect(await game("2")).toEqual({ id: "2", final: true });
-  expect(await game("2")).toEqual({ id: "2", final: true });
-  expect(read).toHaveBeenCalledTimes(1);
-  expect(entry(["game", "settled"], ["2"])?.revalidate).toBe(86400);
-  expect(entry(["game"], ["2"])).toBeUndefined();
-});
-
-test("lifetimes may depend on the call's arguments", async () => {
-  const season = cachedBySettled(
-    "season",
-    () => [],
     (year: number) => ({
-      settled: { revalidate: year < 2026 ? 86400 : 300 },
-      open: { revalidate: 60 },
+      life: { revalidate: 300 },
+      tags: ["team", "season:" + year],
     }),
-    (result) => result.settled,
-    async (year: number) => ({ year, settled: year !== 1999 }),
+    read,
   );
-  await season(1966);
-  await season(2026);
-  await season(1999);
-  expect(entry(["season", "settled"], [1966])?.revalidate).toBe(86400);
-  expect(entry(["season", "settled"], [2026])?.revalidate).toBe(300);
-  expect(entry(["season"], [1999])?.revalidate).toBe(60);
+  await app.run(async () => {
+    await Promise.all([team(2024), team(2024), team(2025)]);
+  });
+  await app.run(() => team(2024));
+  expect(read).toHaveBeenCalledTimes(2);
+  invalidateTag("season:2024");
+  await app.run(async () => {
+    await team(2024);
+    await team(2025);
+  });
+  expect(read.mock.calls).toEqual([[2024], [2025], [2024]]);
 });
 
-test("a read that throws stores nothing", async () => {
-  const read = vi.fn(async (_id: string): Promise<{ final: boolean }> => {
-    throw new Error("missing");
-  });
+test("a newly finished game advances from its short lifetime to the settled lifetime", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const read = vi.fn(async () => ({ final: true })).mockResolvedValueOnce({ final: false });
   const game = cachedBySettled(
     "game",
-    () => [],
-    lives,
+    () => ["game"],
+    { settled: { revalidate: 86400 }, open: { revalidate: 300 } },
     (result) => result.final,
     read,
   );
-  await expect(game("3")).rejects.toThrow("missing");
-  expect(read).toHaveBeenCalledTimes(1);
-  expect(entries.size).toBe(0);
+  expect((await app.run(game)).final).toBe(false);
+  vi.setSystemTime(Date.now() + 300_000);
+  expect((await app.run(game)).final).toBe(true);
+  vi.setSystemTime(Date.now() + 300_000);
+  expect((await app.run(game)).final).toBe(true);
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+test("a failure or an invalidation during a read leaves nothing to reuse", async () => {
+  const read = vi
+    .fn(async () => "current")
+    .mockRejectedValueOnce(new Error("missing"))
+    .mockImplementationOnce(async () => {
+      invalidateTag("player");
+      return "old";
+    });
+  const player = cached("player", () => ({ life: { revalidate: 300 }, tags: ["player"] }), read);
+  await expect(app.run(player)).rejects.toThrow("missing");
+  expect(await app.run(player)).toBe("old");
+  expect(await app.run(player)).toBe("current");
+});
+
+test("page reads survive a failed refresh until hard expiry, while APIs wait for fresh data", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const read = vi
+    .fn(async () => "first")
+    .mockResolvedValueOnce("first")
+    .mockRejectedValue(new Error("outage"));
+  const get = cached(
+    "scores",
+    () => ({ life: { revalidate: 300, expire: 900 }, tags: ["week"] }),
+    read,
+  );
+  const page = () =>
+    app.run(() => {
+      pageRead.set(true);
+      return get();
+    });
+  expect(await page()).toBe("first");
+  vi.setSystemTime(Date.now() + 300_000);
+  expect(await page()).toBe("first");
+  expect(read).toHaveBeenCalledTimes(2);
+  await expect(app.run(get)).rejects.toThrow("outage");
+  vi.setSystemTime(Date.now() + 600_000);
+  await expect(page()).rejects.toThrow("outage");
 });

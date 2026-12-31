@@ -1,5 +1,5 @@
 "use client";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@void/react";
 import { useId, useTransition } from "react";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
@@ -38,7 +38,9 @@ export function SeasonPicker({
           value={selected ?? ""}
           disabled={pending || !values.length}
           onValueChange={(value) =>
-            startTransition(() => router.push(`${pathname}?${param}=${value}`))
+            startTransition(async () => {
+              await router.visit(`${pathname}?${param}=${value}`, { resolveOn: "data" });
+            })
           }
         >
           {!selected && <FilterSelectOption value="">Latest available</FilterSelectOption>}

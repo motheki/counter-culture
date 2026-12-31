@@ -1,3 +1,4 @@
+import { route } from "./route";
 import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 // The real route and server adapter, stubbing only Convex and the cache.
@@ -15,22 +16,23 @@ const suggest = vi.fn<(input: unknown) => Promise<unknown>>(async () => [
 // Stands in for the data cache: runs the read, and records an entry only for a
 // read that returned, as the cache stores nothing for one that throws.
 const stored = vi.fn<(keys: string[], options: unknown) => void>(() => {});
-type Read = (...args: unknown[]) => Promise<unknown>;
-const unstable_cache =
-  (read: Read, keys: string[], options: unknown): Read =>
-  async (...args) => {
-    const result = await read(...args);
-    stored(keys, options);
-    return result;
-  };
-vi.doMock("server-only", () => ({}));
-vi.doMock("next/cache", () => ({ unstable_cache, revalidateTag: vi.fn() }));
+const remember = async (
+  name: string,
+  _args: unknown[],
+  read: () => Promise<unknown>,
+  entry: (result: unknown) => unknown,
+) => {
+  const result = await read();
+  stored([name], entry(result));
+  return result;
+};
+vi.doMock("../../src/lib/football/memory-cache", () => ({ remember, invalidateTag: vi.fn() }));
 vi.doMock("../../src/lib/convex-store", () => ({
   createConvexNflStore: () => ({}),
   answerConvexQuestion: vi.fn(),
   suggestConvex: suggest,
 }));
-const { GET } = await import("../../src/app/api/search/suggest/route");
+const GET = route((await import("../../routes/api/search/suggest")).GET);
 const get = (query: string) => GET(new Request(`http://localhost/api/search/suggest?${query}`));
 beforeEach(() => {
   suggest.mockClear();
@@ -63,6 +65,7 @@ test("returns the contract shape with shared-cache headers", async () => {
   });
   expect(stored).toHaveBeenCalledWith(["search:suggest"], {
     revalidate: 300,
+    expire: 3600,
     tags: ["search", "football", "football:cross-season", "cfb"],
   });
 });

@@ -1,0 +1,21 @@
+{
+  "name": "Counter Culture",
+  "short_name": "Counter Culture",
+  "description": "NFL and college football statistics from published public records.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#eadfcf",
+  "theme_color": "#eadfcf",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    },
+    {
+      "src": "/apple-icon.png",
+      "type": "image/png",
+      "sizes": "180x180"
+    }
+  ]
+}

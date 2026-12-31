@@ -41,8 +41,10 @@ test("every page and anchor the README names exists", () => {
     .filter((span) => /^\/[a-z][\w/#-]*$/.test(span))
     .filter((span) => {
       const [route, anchor] = span.split("#");
-      const page = `${root}src/app${route}/page.tsx`;
-      if (!existsSync(page)) return true;
+      const page = [`${root}pages${route}/index.tsx`, `${root}pages${route}.tsx`].find((p) =>
+        existsSync(p),
+      );
+      if (!page) return true;
       return anchor ? !readFileSync(page, "utf8").includes(`id="${anchor}"`) : false;
     });
   expect(missing).toEqual([]);
