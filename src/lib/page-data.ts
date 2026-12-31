@@ -1,4 +1,4 @@
-import { publicSources } from "@/lib/nflread";
+import { currentFootballSeason } from "@/lib/football/cache-policy";
 import type { CloudContext } from "void";
 import { HTTPException } from "hono/http-exception";
 import { seasonValue } from "@/components/nfl-ui";
@@ -38,12 +38,19 @@ export function unavailable(c: CloudContext) {
 export async function directoryData(c: CloudContext) {
   const season = await readSeason(c, "nfl");
   try {
-    const [directory, today] = await Promise.all([
+    const [latest, today] = await Promise.all([
       getNflDirectory(season, "games"),
       getFootballToday(),
     ]);
-    // Page props travel to the browser along with the HTML.
-    return { directory: publicSources(directory), today };
+    // A new calendar year's schedule can arrive before the Super Bowl.
+    const current = currentFootballSeason(new Date(today));
+    const directory =
+      season === undefined && latest && latest.season > current && latest.seasons.includes(current)
+        ? await getNflDirectory(current, "games")
+        : latest;
+    if (!directory) return { directory: null, today };
+    const { season: selected, seasons, teams, games } = directory;
+    return { directory: { season: selected, seasons, teams, games }, today };
   } catch {
     return unavailable(c);
   }

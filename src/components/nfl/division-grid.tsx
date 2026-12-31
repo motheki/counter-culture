@@ -1,6 +1,5 @@
 import { IntentLink as Link } from "@/components/intent-link";
 import { EntityImage } from "@/components/data/entity-image";
-import type { NflGame, NflTeam } from "@/lib/nfl-types";
 import { teamHref } from "@/components/nfl-ui";
 import { formatCount } from "@/lib/format";
 import {
@@ -11,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { divisions, formatRecord3, played, signed, standings } from "@/components/nfl/standings";
+import { type divisionStandings, formatRecord3, played, signed } from "@/components/nfl/standings";
 import { cn } from "@/lib/utils";
 
 function nickname(name: string) {
@@ -23,20 +22,17 @@ function nickname(name: string) {
  * differential at a glance. Conferences read as two rows of four.
  */
 export function DivisionGrid({
-  teams,
-  games,
+  tables,
   season,
   compact = false,
   headingLevel = 2,
 }: {
-  teams: NflTeam[];
-  games: NflGame[];
+  tables: ReturnType<typeof divisionStandings>;
   season: number;
   /** Record and differential only, for overview pages. */
   compact?: boolean;
   headingLevel?: 2 | 3;
 }) {
-  const tables = divisions([...standings(teams, games).values()]);
   const Heading = `h${headingLevel}` as "h2" | "h3";
   return (
     <div

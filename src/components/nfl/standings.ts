@@ -32,7 +32,7 @@ export const played = (r: Record3) => r.w + r.l + r.t;
  * win percentage fall back to point differential, then name: a simple,
  * stated order, not the NFL's tiebreaking procedure.
  */
-export function standings(teams: NflTeam[], games: NflGame[]): Map<string, Standing> {
+function records(teams: NflTeam[], games: NflGame[]): Map<string, Standing> {
   const rows = new Map<string, Standing>(
     teams.map((team) => [
       team.id,
@@ -77,9 +77,27 @@ export function standings(teams: NflTeam[], games: NflGame[]): Map<string, Stand
       row.recent.push(key === "w" ? "W" : key === "l" ? "L" : "T");
     }
   }
+  return rows;
+}
+
+export function standings(teams: NflTeam[], games: NflGame[]) {
+  const rows = records(teams, games);
   for (const table of divisions([...rows.values()]))
     table.teams.forEach((row, index) => (row.rank = index + 1));
   return rows;
+}
+
+/** The standings grids need one row per club, without its full schedule or form history. */
+export function divisionStandings(teams: NflTeam[], games: NflGame[]) {
+  return divisions([...records(teams, games).values()]).map(({ division, teams }) => ({
+    division,
+    teams: teams.map(({ team, overall, pointsFor, pointsAgainst }) => ({
+      team,
+      overall,
+      pointsFor,
+      pointsAgainst,
+    })),
+  }));
 }
 
 function compare(a: Standing, b: Standing) {

@@ -7,7 +7,8 @@ import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { NflExplorer } from "../../src/components/nfl-explorer";
 import { NflQuestion } from "../../src/components/nfl-question";
-import { NflTeams } from "../../src/components/nfl-teams";
+import { DivisionGrid } from "../../src/components/nfl/division-grid";
+import { divisionStandings } from "../../src/components/nfl/standings";
 import { NflGames } from "../../src/components/nfl-games";
 import { NflTeamProfile } from "../../src/components/nfl-team-profile";
 import { MetricChart } from "../../src/components/nfl/metric-chart";
@@ -116,9 +117,11 @@ test("agents can ask questions and explore any statistic from the leaders page",
 
 test("the team directory lists every club in its division with its record", async () => {
   render(
-    <NflTeams
-      teams={[home, away]}
-      games={[{ ...games[1], completed: true, awayScore: 7, homeScore: 0 }]}
+    <DivisionGrid
+      tables={divisionStandings(
+        [home, away],
+        [{ ...games[1], completed: true, awayScore: 7, homeScore: 0 }],
+      )}
       season={2026}
     />,
   );
