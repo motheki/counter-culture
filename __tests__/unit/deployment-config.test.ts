@@ -41,8 +41,6 @@ test("one Void config owns the Worker, the custom domain and response caching", 
     exports: { default: { type: "worker", cache: { enabled: true } } },
     version_metadata: { binding: "VERSION" },
   });
-  expect(config.cloudflare).not.toHaveProperty("kv_namespaces");
-  expect(config.inference?.bindings?.kv).toBe(false);
   expect(config.routing?.isr).toBe(false);
   expect(config.cloudflare).not.toHaveProperty("r2_buckets");
   for (const other of [

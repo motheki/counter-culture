@@ -20,10 +20,11 @@ export const GET = defineHandler(async (c) => {
     const game = await readStoredInsights(league, id);
     if (!game) throw new NflError("GAME_NOT_FOUND", 404);
     const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-    const points = game.stored?.data?.winProbability;
+    if (!game.stored?.fresh) return new Response(null, { status: 202, headers });
+    const points = game.stored.data?.winProbability;
     if (points && points.length > 1) return Response.json(points, { headers });
     // A completed refresh with no chart ends the wait, even for lines-only games.
-    return new Response(null, { status: game.stored?.fresh ? 204 : 202, headers });
+    return new Response(null, { status: 204, headers });
   } catch (error) {
     return nflErrorResponse(error);
   }

@@ -17,10 +17,14 @@ export const loader = defineHandler(async (c) => {
     return unavailable(c);
   }
   if (!profile) return c.notFound();
+  // Void varies prefetches on Purpose. Warm the profile, but read insights on the visit.
+  const prefetch = c.isPrefetch();
   return {
     profile,
     colors: await matchupChartColors("cfb", profile.game.home.teamId, profile.game.away.teamId),
-    insights: defer(() => getGameInsights("cfb", profile.game.gameId, profile.game)),
+    insights: defer(async () =>
+      prefetch ? null : getGameInsights("cfb", profile.game.gameId, profile.game),
+    ),
   };
 });
 export type Props = InferProps<typeof loader>;

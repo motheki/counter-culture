@@ -1,6 +1,6 @@
 import { requestLocal, waitUntil } from "void/handler";
 import { FOOTBALL_TAG } from "./cache-policy";
-import { lookup, publicCache, publish, type Shared } from "./public-cache";
+import { lookup, publicCache, publish, type Shared, type Stored } from "./public-cache";
 
 // A Worker cannot await another request's I/O. Share promises only within one
 // request. Keep completed JSON in insertion order, moving hits to the back.
@@ -10,6 +10,7 @@ export const pageLifetime = requestLocal(() => ({ refreshAt: Infinity, expires: 
 const budget = 32 * 1024 * 1024;
 type Entry = {
   json: string;
+  readAt: number;
   refreshAt: number;
   expires: number;
   checkAt?: number;
@@ -43,6 +44,8 @@ export async function remember<R>(
   const key = JSON.stringify([name, args]);
   const hit = entries.get(key);
   const now = Date.now();
+  const start = generation;
+  const store = shared && publicCache.get();
   function limitPage(refreshAt: number, expires = refreshAt) {
     // A fallback or stale read must not become a freshly cached page.
     if (!pageRead.get() || name === "football:today") return;
@@ -50,20 +53,18 @@ export async function remember<R>(
     page.refreshAt = Math.min(page.refreshAt, refreshAt);
     page.expires = Math.min(page.expires, expires);
   }
-  if (
-    hit &&
-    hit.expires > now &&
-    (hit.checkAt ?? Infinity) > now &&
-    (hit.refreshAt > now || pageRead.get())
-  ) {
+  function usable(hit: Entry, at: number) {
+    return hit.expires > at && (hit.refreshAt > at || pageRead.get());
+  }
+  function serve(hit: Entry, refresh: () => Promise<R>) {
     entries.delete(key);
     entries.set(key, hit);
     // Page loads may use the last successful value while one request refreshes
     // it. API calls always wait for fresh data. A failure never extends expiry.
-    if (hit.refreshAt <= now && !hit.refreshing) {
+    if (hit.refreshAt <= Date.now() && !hit.refreshing) {
       hit.refreshing = true;
       waitUntil(
-        load()
+        refresh()
           .catch(() => undefined)
           .finally(() => {
             hit.refreshing = false;
@@ -73,6 +74,7 @@ export async function remember<R>(
     limitPage(hit.refreshAt, hit.expires);
     return JSON.parse(hit.json) as R;
   }
+  if (hit && usable(hit, now) && (hit.checkAt ?? Infinity) > now) return serve(hit, load);
   const reads = pending.get();
   const existing = reads.get(key);
   if (existing) return existing as Promise<R>;
@@ -88,21 +90,25 @@ export async function remember<R>(
   }
 
   async function load() {
-    const start = generation;
-    const store = shared && publicCache.get();
-    const stored = shared && store ? await lookup(store, shared) : undefined;
+    const checked = shared && store ? await lookup(store, shared) : undefined;
+    const stored = checked?.stored;
+    // KV expiry or a failed write is not an invalidation. Keep the original
+    // local deadlines and refresh stale page data in the background.
     if (
-      store &&
-      hit &&
-      stored === undefined &&
-      hit.refreshAt > Date.now() &&
+      hit?.checkAt !== undefined &&
+      hit.checkAt <= now &&
+      usable(hit, Date.now()) &&
+      hit.readAt > (checked?.invalidatedAt ?? 0) &&
+      hit.readAt >= (stored?.readAt ?? 0) &&
+      entries.get(key) === hit &&
       start === generation
     ) {
-      // A transient KV outage needn't discard a still-fresh local copy.
-      hit.checkAt = Math.min(hit.refreshAt, Date.now() + 60_000);
-      limitPage(hit.refreshAt, hit.expires);
-      return JSON.parse(hit.json) as R;
+      hit.checkAt = Date.now() + 60_000;
+      return serve(hit, () => fill(stored));
     }
+    return fill(stored);
+  }
+  async function fill(stored: Stored<R> | null | undefined) {
     const readAt = stored?.readAt ?? Date.now();
     const result = stored ? stored.value : await read();
     if (start !== generation || entries.get(key) !== hit) {
@@ -122,6 +128,7 @@ export async function remember<R>(
       while (bytes + size > budget) remove(entries.keys().next().value!);
       entries.set(key, {
         json,
+        readAt,
         refreshAt,
         // Recheck shared invalidation markers even in a long-lived isolate.
         checkAt:
