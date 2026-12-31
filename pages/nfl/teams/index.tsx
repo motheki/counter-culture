@@ -1,4 +1,4 @@
-import { NflTeams } from "@/components/nfl-teams";
+import { DivisionGrid } from "@/components/nfl/division-grid";
 import { PageHeader } from "@/components/layout/page-header";
 import { SeasonPicker } from "@/components/season-picker";
 import { InfoTip } from "@/components/layout/info-tip";
@@ -31,7 +31,11 @@ export default function TeamsPage(props: Props) {
           }
           actions={<SeasonPicker pathname="/nfl/teams" selected={d.season} seasons={d.seasons} />}
         />
-        <NflTeams teams={d.teams} games={d.games} season={d.season} />
+        {d.tables.length ? (
+          <DivisionGrid tables={d.tables} season={d.season} />
+        ) : (
+          <NoData title="No teams found" detail="Try another season." />
+        )}
       </div>
     </div>
   );
