@@ -6,7 +6,8 @@ import { InfoTip } from "@/components/layout/info-tip";
 import { IntentLink as Link } from "@/components/intent-link";
 import { PlayoffSection } from "@/components/data/playoff-section";
 import { splitGames } from "@/components/nfl-order";
-import { NFL_ROUNDS, nflBracket } from "@/components/nfl/playoffs";
+import { currentFootballSeason } from "@/lib/football/cache-policy";
+import { NFL_ROUNDS, nflBracket, playoffNote } from "@/components/nfl/playoffs";
 import { nflHref } from "@/components/nfl-ui";
 import { NoData, NflUnavailable } from "@/components/nfl-shared";
 import type { Props } from "./index.server";
@@ -23,8 +24,7 @@ export default function GamesPage(props: Props) {
     );
 
   const { previous, upcoming, unresolved } = splitGames(d.games, asOfDate);
-  // Only the newest season can still be waiting for its playoff games.
-  const current = d.season === Math.max(...d.seasons);
+  const current = d.season === currentFootballSeason(new Date(asOfDate));
   const bracket = nflBracket(d.games, d.teams, current);
   const earlier = d.seasons.includes(d.season - 1) ? d.season - 1 : null;
   const sections = [
@@ -62,6 +62,7 @@ export default function GamesPage(props: Props) {
               bracket={bracket}
               rounds={NFL_ROUNDS.map(({ key, label }) => ({ key, label }))}
               label={`${d.season} NFL playoff bracket`}
+              description={bracket ? playoffNote(d.season) : undefined}
               empty={
                 <>
                   The {d.season} bracket appears here once the playoff field is set.

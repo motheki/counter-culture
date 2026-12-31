@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { EntityImage } from "@/components/data/entity-image";
 import { shortDate } from "@/components/nfl/game-bits";
@@ -25,7 +25,9 @@ function gameLabel(game: BracketGame, round: BracketRound | undefined) {
   const names = game.sides.map((side, index) => {
     if (side) return side.name;
     const from = awaited(game, index);
-    return from ? `the winner of ${from[0].name} and ${from[1].name}` : "a team to be decided";
+    return from
+      ? `the winner of ${from[0].name} and ${from[1].name}`
+      : (game.placeholders?.[index] ?? "a team to be decided");
   });
   const [a, b] = game.sides;
   const scored = game.completed || a?.score != null || b?.score != null;
@@ -37,14 +39,15 @@ function gameLabel(game: BracketGame, round: BracketRound | undefined) {
     : scored
       ? "in progress"
       : game.date
-        ? `scheduled ${shortDate(game.date, true)}`
+        ? `scheduled ${shortDate(game.date, true)}${game.status ? `, ${game.status}` : ""}`
         : game.href
           ? "date unavailable"
           : "not yet scheduled";
   return `${where ? `${where}: ` : ""}${matchup}, ${state}`;
 }
 
-const CARD = "flex w-(--bracket-card) shrink-0 flex-col gap-1 rounded-lg border px-2.5 py-1.5";
+const CARD =
+  "relative flex w-(--bracket-card) shrink-0 flex-col gap-1 rounded-lg border px-2.5 py-1.5";
 
 /**
  * One game. A published game links to its page; a game still to be set is the
@@ -54,13 +57,23 @@ function GameCard({ game, round }: { game: BracketGame; round: BracketRound | un
   const winner = bracketWinner(game);
   const scored = game.completed || game.sides.some((side) => side?.score != null);
   const known = game.sides.some((side) => side !== null);
+  const seedId = useId();
+  const seeds = game.sides
+    .flatMap((side) => (side?.seed != null ? [`${side.name} seed ${side.seed}`] : []))
+    .join(", ");
   const rows = (
     <>
-      <span className="flex items-baseline justify-between gap-2 text-[0.6875rem] leading-4 text-muted-foreground">
+      {seeds && (
+        <span id={seedId} className="sr-only">
+          {seeds}
+        </span>
+      )}
+      <span className="flex items-baseline justify-between gap-1 text-[0.6875rem] leading-4 text-muted-foreground">
         <span className="truncate">{game.label ?? (known ? "" : "To be decided")}</span>
         {(game.href || game.date) && (
           <span className="shrink-0 tabular-nums">
             {game.date ? shortDate(game.date) : MISSING}
+            {game.status && ` ${game.status}`}
           </span>
         )}
       </span>
@@ -68,8 +81,14 @@ function GameCard({ game, round }: { game: BracketGame; round: BracketRound | un
         if (!side) {
           const from = awaited(game, index);
           return (
-            <span key={index} className="truncate text-sm text-muted-foreground">
-              {from ? `${from[0].short}/${from[1].short}` : MISSING}
+            <span
+              key={index}
+              className={cn(
+                "truncate text-sm text-muted-foreground",
+                game.placeholders && "max-sm:text-[0.8125rem]",
+              )}
+            >
+              {from ? `${from[0].short}/${from[1].short}` : (game.placeholders?.[index] ?? MISSING)}
             </span>
           );
         }
@@ -107,10 +126,11 @@ function GameCard({ game, round }: { game: BracketGame; round: BracketRound | un
     </>
   );
   if (!game.href)
-    return known ? (
+    return known || game.placeholders ? (
       <div
         role="group"
         aria-label={gameLabel(game, round)}
+        aria-describedby={seeds ? seedId : undefined}
         className={cn(CARD, "border-dashed border-input")}
       >
         {rows}
@@ -122,6 +142,7 @@ function GameCard({ game, round }: { game: BracketGame; round: BracketRound | un
     <Link
       href={game.href}
       aria-label={gameLabel(game, round)}
+      aria-describedby={seeds ? seedId : undefined}
       className={cn(CARD, "dotted-edge bg-card transition-colors hover:bg-accent/50")}
     >
       {rows}
@@ -193,13 +214,22 @@ export function BracketView({
 }) {
   const known = bracket.rounds.length - bracket.open.length;
   return (
-    <div role="group" aria-label={label} className={cn("-mx-1 overflow-x-auto px-1 pb-2", SIZES)}>
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(
+        "-mx-1 overflow-x-auto px-1 pb-2",
+        SIZES,
+        bracket.rounds[0]?.short && "lg:[--bracket-card:clamp(11.5rem,calc(25vw-3rem),16rem)]",
+      )}
+    >
       <div className="flex w-max flex-col gap-1">
         <div aria-hidden="true" className="flex gap-(--bracket-gap)">
           {bracket.rounds.map((round) => (
             <span
               key={round.key}
-              className="w-(--bracket-card) shrink-0 truncate text-xs font-semibold text-muted-foreground"
+              id={`playoffs-${round.key}`}
+              className="w-(--bracket-card) shrink-0 text-xs font-semibold text-muted-foreground"
             >
               {round.label}
             </span>

@@ -24,6 +24,10 @@ export type BracketGame = {
   href: string | null;
   /** A short caption beside the date: a conference or a bowl. */
   label: string | null;
+  /** Optional kickoff time or result status alongside the date. */
+  status?: string;
+  /** Describe unfilled sides when the format determines their roles. */
+  placeholders?: [string, string];
   /** Keeps a region's games together (a conference) and orders the regions. */
   group: string | null;
   /** Away or lower-seeded team first, as on a score card. Null for a side
@@ -40,7 +44,7 @@ export type BracketBye = {
   label: string | null;
   group: string | null;
 };
-export type BracketRound = { key: string; label: string };
+export type BracketRound = { key: string; label: string; short?: string };
 export type BracketNode = { game: BracketGame; feeders: BracketNode[] };
 export type Bracket = {
   /** The rounds shown, first to last. */
@@ -48,7 +52,7 @@ export type Bracket = {
   /** Games nothing later was played from yet. `trail` is how many shown
    * rounds lie between the game and the last round that has games. */
   roots: { node: BracketNode; trail: number }[];
-  /** Later rounds with no published game, while the bracket is being played.
+  /** Later rounds with pairings still being set, while the bracket is being played.
    * `games` is given when a team is already known to be in one: the round's
    * slots top to bottom, null for a slot with nobody in it. */
   open: { round: BracketRound; slots: number; games?: (BracketGame | null)[] }[];
@@ -198,7 +202,9 @@ function seededBracket(
 }
 
 const byDate = (a: BracketGame, b: BracketGame) =>
-  (a.date ?? "").localeCompare(b.date ?? "") || a.id.localeCompare(b.id);
+  Number(a.href === null) - Number(b.href === null) ||
+  (a.date ?? "").localeCompare(b.date ?? "") ||
+  a.id.localeCompare(b.id);
 
 export function buildBracket(input: {
   rounds: BracketRound[];

@@ -428,56 +428,199 @@ describe("NFL playoffs", () => {
         })),
       ),
     );
-    /** `winner` beat `loser` `times` times in the regular season. */
-    const wins = (winner: string, loser: string, times: number) =>
-      Array.from({ length: times }, () =>
-        game(18, loser, winner, { seasonType: "REG", season: 2026 }),
+    // Each pair plays a full synthetic season. In each conference East wins
+    // 15 games, North 14, South 13 and West 12. Wild cards win 3, 4 and 5.
+    const regularSeason = league
+      .filter((team) => team.id.endsWith("1"))
+      .flatMap((team) =>
+        Array.from({ length: 17 }, (_, week) =>
+          game(week + 1, team.id.replace("1", "2"), team.id, {
+            seasonType: "REG",
+            awayScore: week < 15 - "ENSW".indexOf(team.id[1]) ? 10 : 31,
+          }),
+        ),
       );
-    // Every division's first club beat its second; East's won the most.
-    const regularSeason = ["A", "B"].flatMap((c) => [
-      ...wins(`${c}E1`, `${c}E2`, 4),
-      ...wins(`${c}N1`, `${c}N2`, 3),
-      ...wins(`${c}S1`, `${c}S2`, 2),
-      ...wins(`${c}W1`, `${c}W2`, 1),
-      ...wins(`${c}E2`, `${c}N2`, 1),
-    ]);
-    // Three division champions host; East's champion plays nobody.
-    const wild = ["A", "B"].flatMap((c) => [
-      game(19, `${c}E2`, `${c}N1`, { completed: false, awayScore: null, homeScore: null }),
-      game(19, `${c}N2`, `${c}S1`, { completed: false, awayScore: null, homeScore: null }),
-      game(19, `${c}S2`, `${c}W1`, { completed: false, awayScore: null, homeScore: null }),
-    ]);
+    const scheduled = { completed: false, awayScore: null, homeScore: null };
+    const wild = ["A", "B"].flatMap((c) =>
+      ["N", "S", "W"].map((d) => game(19, `${c}${d}2`, `${c}${d}1`, scheduled)),
+    );
+    const ids = (game: BracketGame | null) => game?.sides.map((side) => side?.id);
+    const divisional = (...games: NflGame[]) =>
+      nflBracket([...regularSeason, ...games], league, true)!.open[0].games!;
 
-    test("the champion of the division with no home game waits in a divisional game", () => {
-      expect(nflByes([...regularSeason, ...wild], league).map((team) => team.id)).toEqual([
-        "AE1",
+    test("six Wild Card games carry both sides' seeds and leave each No. 1 a bye", () => {
+      const games = [...regularSeason, ...wild];
+      expect(nflByes(games, league).map((team) => team.id)).toEqual(["AE1", "BE1"]);
+      const live = nflBracket(games, league, true)!;
+      expect(live.roots.map(({ node }) => node.game.sides.map((side) => side?.seed))).toEqual([
+        [7, 2],
+        [6, 3],
+        [5, 4],
+        [7, 2],
+        [6, 3],
+        [5, 4],
+      ]);
+      expect(live.open[0].games!.map(ids)).toEqual([
+        [undefined, "AE1"],
+        [undefined, undefined],
+        [undefined, "BE1"],
+        [undefined, undefined],
+      ]);
+      expect(live.open[0].games![0]?.sides[1]?.seed).toBe(1);
+      expect(nflBracket(games, league)!.open).toEqual([]);
+    });
+
+    test("a partial listing reserves the other slots and keeps the other conference's bye", () => {
+      const games = [...regularSeason, ...wild.slice(1)];
+      expect(nflByes(games, league).map((team) => team.id)).toEqual(["BE1"]);
+      const live = nflBracket(games, league, true)!;
+      expect(live.roots.map(({ node }) => node.game.group)).toEqual([
+        "Test A",
+        "Test A",
+        "Test A",
+        "Test B",
+        "Test B",
+        "Test B",
+      ]);
+      expect(live.roots.filter(({ node }) => node.game.href)).toHaveLength(5);
+      expect(live.roots[2].node.game.href).toBeNull();
+      expect(live.open[0].games![0]?.sides[1]).toBeNull();
+    });
+
+    test("ties, incomplete records and missing conferences do not invent byes or seeds", () => {
+      const tied = regularSeason.map((entry) =>
+        ["AE1", "AN1", "AS1"].includes(entry.homeTeam)
+          ? { ...entry, awayScore: entry.homeScore }
+          : entry,
+      );
+      const games = [...tied, ...wild];
+      expect(nflByes(games, league).map((team) => team.id)).toEqual(["BE1"]);
+      const live = nflBracket(games, league, true)!;
+      expect(live.roots[0].node.game.sides[1]?.seed).toBeNull();
+      expect(live.roots[2].node.game.sides[1]?.seed).toBe(2);
+      expect(nflByes([...regularSeason.slice(1), ...wild], league).map((t) => t.id)).toEqual([
         "BE1",
       ]);
-      const live = nflBracket([...regularSeason, ...wild], league, true)!;
-      const [divisional, conference] = live.open;
-      expect(divisional.slots).toBe(4);
       expect(
-        divisional.games!.map((slot) => slot && [slot.label, slot.sides.map((s) => s?.short)]),
-      ).toEqual([["Test A", [undefined, "AE1"]], null, ["Test B", [undefined, "BE1"]], null]);
-      expect(conference).toEqual({ round: expect.anything(), slots: 2 });
-      // A finished season is drawn from its games: nobody is waiting.
-      expect(nflBracket([...regularSeason, ...wild], league)!.open).toEqual([]);
+        nflByes(
+          games.map((entry) => ({ ...entry, season: 2001 })),
+          league,
+        ),
+      ).toEqual([]);
+      expect(nflByes(regularSeason, league)).toEqual([]);
+      const unknown = nflBracket(wild.slice(0, 1), [], true)!;
+      expect(unknown.roots.filter(({ node }) => node.game.href)).toHaveLength(1);
+      expect(unknown.roots.every(({ node }) => node.game.group === null)).toBe(true);
     });
 
-    test("nothing is guessed: an unfinished field, a tie at the top, an older format", () => {
-      expect(nflByes([...regularSeason, ...wild.slice(1)], league)).toEqual([]);
-      // East's second club matches its champion's record and is not playing.
-      const tied = [
-        ...regularSeason.filter((entry) => entry.homeTeam !== "AE1"),
-        ...wins("AE1", "AW2", 2),
-        ...wins("AE2", "AW2", 1),
-        ...wild.map((entry) => (entry.awayTeam === "AE2" ? { ...entry, awayTeam: "AW2" } : entry)),
-      ];
-      expect(nflByes(tied, league)).toEqual([]);
-      const older = [...regularSeason, ...wild].map((entry) => ({ ...entry, season: 2001 }));
-      expect(nflByes(older, league)).toEqual([]);
-      expect(nflByes([...regularSeason], league)).toEqual([]);
+    const finished = (game: NflGame, upset = false) => ({
+      ...game,
+      completed: true,
+      awayScore: upset ? 31 : 10,
+      homeScore: 20,
     });
+    test("a No. 7 upset settles its slot before the rest of the conference, a lead never does", () => {
+      const [upset, ...remaining] = wild;
+      const [one, two] = divisional(finished(upset, true), ...remaining);
+      expect(ids(one)).toEqual(["AN2", "AE1"]);
+      expect(one?.sides[0]?.score).toBeNull();
+      expect(one?.href).toBeNull();
+      expect(ids(two)).toEqual([undefined, undefined]);
+      for (const incomplete of [
+        { ...finished(upset, true), completed: false },
+        { ...finished(upset, true), homeScore: null },
+        { ...finished(upset, true), awayScore: 20 },
+      ])
+        expect(ids(divisional(incomplete, ...remaining)[0])).toEqual([undefined, "AE1"]);
+    });
+
+    test("each of the eight possible Wild Card outcomes reseeds within the conference", () => {
+      for (let mask = 0; mask < 8; mask++) {
+        const complete = wild.slice(0, 3).map((g, i) => finished(g, Boolean(mask & (1 << i))));
+        const winners = complete
+          .map((g, i) => ({
+            id: g.awayScore > g.homeScore ? g.awayTeam : g.homeTeam,
+            seed: g.awayScore > g.homeScore ? 7 - i : i + 2,
+          }))
+          .sort((a, b) => b.seed - a.seed);
+        const round = divisional(...wild.slice(3), ...complete.reverse());
+        expect(round.map(ids)).toEqual([
+          [winners[0].id, "AE1"],
+          [winners[1].id, winners[2].id],
+          [undefined, "BE1"],
+          [undefined, undefined],
+        ]);
+      }
+    });
+
+    test("a single published divisional matchup replaces just its slot", () => {
+      const published = game(20, "AN2", "AE1", scheduled);
+      const [one, two, three] = divisional(published, finished(wild[0], true), ...wild.slice(1));
+      expect(one?.href).toBe(`/nfl/games/${published.id}`);
+      expect(two?.href).toBeNull();
+      expect(ids(three)).toEqual([undefined, "BE1"]);
+      // A published bye is enough even when the regular schedule is unavailable.
+      expect(nflByes([...wild, published], league).map((t) => t.id)).toEqual(["AE1"]);
+    });
+
+    test("one published game resolves a tied field without inventing seeds", () => {
+      // No regular-season records. Three visiting winners have no known seed,
+      // but the second matchup leaves exactly one visitor to play the bye team.
+      const host = game(20, "AW2", "AN2", scheduled);
+      const games = [...wild.map((g) => finished(g, true)), host];
+      const [first, second] = nflBracket(games, league, true)!.open[0].games!;
+      expect(ids(first)).toEqual(["AS2", undefined]);
+      expect(first?.sides[0]?.seed).toBeNull();
+      expect(second?.href).toBe(`/nfl/games/${host.id}`);
+    });
+
+    test("the two conference winners enter the Super Bowl without carrying scores forward", () => {
+      const completed = wild.map((game) => finished(game));
+      const division = ["A", "B"].flatMap((c) => [
+        game(20, `${c}W1`, `${c}E1`),
+        game(20, `${c}S1`, `${c}N1`),
+      ]);
+      const games = [...regularSeason, ...completed, ...division];
+      const conference = nflBracket(games, league, true)!.open[0];
+      expect(conference.games!.map(ids)).toEqual([
+        ["AN1", "AE1"],
+        ["BN1", "BE1"],
+      ]);
+      const afc = game(21, "AN1", "AE1", { awayScore: 35 });
+      const nfc = game(21, "BN1", "BE1");
+      const partial = nflBracket([...games, afc], league, true)!;
+      expect(partial.open[0].games!.map(ids)).toEqual([
+        ["AN1", "AE1"],
+        ["BN1", "BE1"],
+      ]);
+      expect(ids(partial.open[1].games![0])).toEqual(["AN1", undefined]);
+      const live = nflBracket([...games, afc, nfc], league, true)!;
+      expect(ids(live.open[0].games![0])).toEqual(["AN1", "BE1"]);
+      expect(live.open[0].games![0]?.sides.map((side) => side?.score)).toEqual([null, null]);
+      const final = game(22, "BE1", "AN1", scheduled);
+      const scheduledFinal = nflBracket([...games, afc, nfc, final], league, true)!;
+      expect(scheduledFinal.champion).toBeNull();
+      expect(ids(scheduledFinal.roots[0].node.game)).toEqual(["BE1", "AN1"]);
+      expect(
+        nflBracket([...games, afc, nfc, finished(final, true)], league, true)?.champion?.id,
+      ).toBe("BE1");
+    });
+  });
+
+  test("modern rounds keep their names when the first published game is late", () => {
+    expect(nflPlayoffRounds([game(20, "1", "2")])?.get(20)?.short).toBe("DIV");
+    expect(nflPlayoffRounds([game(22, "1", "5")])?.get(22)?.short).toBe("SB");
+    expect(nflPlayoffRounds([game(18, "1", "2", { season: 2020 })])?.get(18)?.short).toBe("WC");
+    expect(nflPlayoffRounds([regular, game(19, "1", "2", { season: 2025 })])).toBeNull();
+  });
+
+  test("a later listing does not displace unfilled slots or create a champion", () => {
+    const final = game(22, "1", "5", { completed: false, awayScore: null, homeScore: null });
+    const live = nflBracket([...wildCard, final], clubs, true)!;
+    expect(live.roots).toHaveLength(6);
+    expect(live.open.map((column) => column.slots)).toEqual([4, 2, 1]);
+    expect(live.open[2].games![0]?.href).toBe(`/nfl/games/${final.id}`);
+    expect(live.champion).toBeNull();
   });
 
   test("two games in the last round are not one bracket", () => {

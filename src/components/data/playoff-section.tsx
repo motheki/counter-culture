@@ -12,6 +12,7 @@ export function PlayoffSection({
   rounds,
   label,
   empty,
+  description,
 }: {
   bracket: Bracket | null;
   /** Every round the bracket was built with. */
@@ -19,12 +20,39 @@ export function PlayoffSection({
   /** Names the bracket for assistive technology: "2025 NFL playoff bracket". */
   label: string;
   empty: ReactNode;
+  description?: ReactNode;
 }) {
   return (
     <Section
       id="playoffs"
       title="Playoffs"
-      description={bracket?.champion ? `Champion: ${bracket.champion.name}` : undefined}
+      actions={
+        bracket?.rounds.some((round) => round.short) && (
+          <div
+            role="group"
+            aria-label="Jump to playoff round"
+            className="flex items-center gap-1 lg:hidden"
+          >
+            {bracket.rounds.map((round) => (
+              <button
+                key={round.key}
+                type="button"
+                aria-label={round.label}
+                title={round.label}
+                onClick={() =>
+                  document
+                    .getElementById(`playoffs-${round.key}`)
+                    ?.scrollIntoView({ block: "nearest", inline: "start" })
+                }
+                className="inline-flex h-9 min-w-9 items-center justify-center rounded-md border border-input px-2 text-xs font-medium hover:bg-accent"
+              >
+                {round.short}
+              </button>
+            ))}
+          </div>
+        )
+      }
+      description={bracket?.champion ? `Champion: ${bracket.champion.name}` : description}
     >
       {bracket ? (
         <BracketView bracket={bracket} rounds={rounds} label={label} />

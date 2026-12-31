@@ -28,7 +28,7 @@ import {
   teamGame,
   type TeamGame,
 } from "@/components/nfl/game-bits";
-import { nflPlayoffRounds, type NflRound } from "@/components/nfl/playoffs";
+import { nflByes, nflPlayoffRounds, type NflRound } from "@/components/nfl/playoffs";
 import {
   formatRecord3,
   ordinalRank,
@@ -126,8 +126,23 @@ export function NflTeamProfile({
   );
   // Played games, and any left without a result, in schedule order.
   const results = schedule.filter((entry) => !upcoming.includes(entry));
-  // Round names need the league's playoff weeks: a club with a bye starts a round late.
-  const rounds = leagueGames ? nflPlayoffRounds(leagueGames) : null;
+  const rounds = leagueGames || p.season >= 1999 ? nflPlayoffRounds(leagueGames ?? p.games) : null;
+  const playoffLink = rounds?.size ? (
+    <Link
+      href={`${nflHref("games", p.season)}#playoffs`}
+      className="inline-flex min-h-9 items-center text-xs font-medium underline-offset-4 hover:underline"
+    >
+      Playoff bracket
+    </Link>
+  ) : null;
+  const playoffResults = results.some((entry) => entry.game.seasonType === "POST");
+  const playoffUpcoming = upcoming.some((entry) => entry.game.seasonType === "POST");
+  const bye =
+    !playoffResults &&
+    !playoffUpcoming &&
+    rounds?.size &&
+    leagueGames &&
+    nflByes(leagueGames, teams).some((team) => team.id === p.team.id);
   const totals = metricLookup(p.metrics);
   const games = totals("games");
   const history = [...(p.seasonHistory ?? [])]
@@ -258,6 +273,7 @@ export function NflTeamProfile({
               meta={`${upcoming.length} ${upcoming.length === 1 ? "game" : "games"}`}
               info="Preseason and playoff games are marked. Dates and kickoff times in UTC."
               infoLabel="About the upcoming games"
+              actions={!playoffResults && playoffUpcoming ? playoffLink : null}
             >
               <GameList
                 entries={upcoming}
@@ -275,16 +291,7 @@ export function NflTeamProfile({
               meta={`${played.length} played`}
               info="Preseason and playoff games are marked. Dates in UTC."
               infoLabel="About the results"
-              actions={
-                rounds?.size && results.some((entry) => entry.game.seasonType === "POST") ? (
-                  <Link
-                    href={`${nflHref("games", p.season)}#playoffs`}
-                    className="inline-flex min-h-9 items-center text-xs font-medium underline-offset-4 hover:underline"
-                  >
-                    Playoff bracket
-                  </Link>
-                ) : undefined
-              }
+              actions={playoffResults || bye ? playoffLink : null}
             >
               {results.length ? (
                 <GameList entries={results} teams={byId} season={p.season} rounds={rounds} />
