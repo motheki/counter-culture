@@ -5,7 +5,9 @@ import { ChartViewport } from "@/components/chart-viewport";
 
 import type { SpiderAxis } from "@/lib/football/spider";
 
-const SpiderChart = lazy(() => import("@/components/stat-spider-chart"));
+const SpiderChart = import.meta.env.SSR
+  ? () => null
+  : lazy(() => import("@/components/stat-spider-chart"));
 
 /** The radar plots ranked axes only; it needs three to draw a shape. Every
  * spoke is a percentile, whatever unit the statistic itself is counted in. */

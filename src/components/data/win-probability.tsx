@@ -6,7 +6,9 @@ import { ChartFrame } from "@/components/data/chart-frame";
 import type { WinPoint } from "@/components/data/win-probability-chart";
 import { AWAY_COLOR, HOME_COLOR } from "@/components/data/win-probability-format";
 
-const Chart = lazy(() => import("@/components/data/win-probability-chart"));
+const Chart = import.meta.env.SSR
+  ? () => null
+  : lazy(() => import("@/components/data/win-probability-chart"));
 
 export function WinProbability({
   points,

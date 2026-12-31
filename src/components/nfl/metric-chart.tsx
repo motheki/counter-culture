@@ -1,14 +1,15 @@
 "use client";
 
-import { lazy } from "react";
-import { useId, useState } from "react";
+import { lazy, useId, useState } from "react";
 import { ChartViewport } from "@/components/chart-viewport";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
 
 import type { StatKind } from "@/lib/format";
 import type { BarPoint } from "@/components/nfl/nfl-bar-chart";
 
-const BarChart = lazy(() => import("@/components/nfl/nfl-bar-chart"));
+const BarChart = import.meta.env.SSR
+  ? () => null
+  : lazy(() => import("@/components/nfl/nfl-bar-chart"));
 
 export type ChartSeries = {
   key: string;
