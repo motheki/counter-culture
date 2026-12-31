@@ -5,6 +5,7 @@ import { api } from "../../convex/_generated/api";
 import { NflError } from "./nflread";
 import { CURRENT_CACHE, HISTORICAL_CACHE } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
+import { shareSnapshot } from "./football/public-cache";
 import { cached, cachedBySettled } from "./football/data-cache";
 import { currentCfbSeason, isCfbSeason } from "./cfb/season";
 import { CFB_GROUPS } from "./cfb/metrics";
@@ -68,8 +69,20 @@ export async function getCfbOverview(season?: number) {
   return missingAs(overview(await validSeason(season)), null);
 }
 
-const leaders = cached("cfb:leaders", bySeason, async (season?: number) =>
-  requireFootballResult(await read(api.cfb.leaders, seasonArg(season))),
+const leaders = cached(
+  "cfb:leaders",
+  bySeason,
+  async (season?: number) => requireFootballResult(await read(api.cfb.leaders, seasonArg(season))),
+  (season?: number) =>
+    season !== undefined && season < currentCfbSeason()
+      ? {
+          key: `cfb:leaders:${season}`,
+          accepts: (value) =>
+            value.season === season &&
+            Array.isArray(value.categories) &&
+            value.categories.length > 0,
+        }
+      : undefined,
 );
 export async function getCfbLeaders(season?: number) {
   return missingAs(leaders(await validSeason(season)), null);
@@ -109,8 +122,21 @@ export async function searchCfb(query: string, season?: number) {
   return missingAs(search(normalizeCfbQuery(query), await validSeason(season)), null);
 }
 
-const weeks = cached("cfb:weeks", bySeason, async (season?: number) =>
-  requireFootballResult(await read(api.cfb.weeks, seasonArg(season))),
+const weeks = cached(
+  "cfb:weeks",
+  bySeason,
+  async (season?: number) => requireFootballResult(await read(api.cfb.weeks, seasonArg(season))),
+  (season?: number) =>
+    season !== undefined && season < currentCfbSeason()
+      ? {
+          key: `cfb:weeks:${season}`,
+          accepts: (value) =>
+            value.season === season &&
+            Array.isArray(value.weeks) &&
+            value.weeks.length > 0 &&
+            Array.isArray(value.seeds),
+        }
+      : undefined,
 );
 /** Scoreboard weeks of a season and the current one (latest with a result). */
 export async function getCfbWeeks(season?: number) {
@@ -221,8 +247,11 @@ export async function getCfbPlayers(input: CfbPlayersInput = {}) {
   );
 }
 
-const snapshot = cached("cfb:snapshot", latest, async () =>
-  requireFootballResult(await read(api.cfb.snapshot, {})),
+const snapshot = cached(
+  "cfb:snapshot",
+  latest,
+  async () => requireFootballResult(await read(api.cfb.snapshot, {})),
+  shareSnapshot("cfb:snapshot"),
 );
 /** Home-hub glance: latest week's FBS results, AP top five, top three leaders. */
 export async function getCfbSnapshot() {

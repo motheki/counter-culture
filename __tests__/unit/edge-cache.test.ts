@@ -14,15 +14,15 @@ const get = (path: string, method = "GET") =>
 const answer = (status: number, headers: Record<string, string> = {}) =>
   new Response(status === 200 ? "page" : null, { status, headers });
 
-test("a page, a missing page and a redirect are kept, each under its own address", () => {
-  for (const status of [200, 404, 307, 308])
+test("a page and a redirect are kept, each under its own address", () => {
+  for (const status of [200, 307, 308])
     expect(keptAtEdge(get("/nfl/leaders?season=2026"), answer(status))).toBe(true);
   expect(keptAtEdge(get("/", "HEAD"), answer(200))).toBe(true);
 });
 
 test("a refusal, an error and an answer to anything but a read are never kept", () => {
   // A declared bot's 403 would otherwise answer the next visitor to that page.
-  for (const status of [401, 403, 429, 500, 503])
+  for (const status of [401, 403, 404, 429, 500, 503])
     expect(keptAtEdge(get("/college"), answer(status))).toBe(false);
   expect(keptAtEdge(get("/nfl", "POST"), answer(200))).toBe(false);
   expect(keptAtEdge(get("/nfl"), answer(200, { "set-cookie": "a=b" }))).toBe(false);
@@ -59,7 +59,9 @@ test("a kept page tells Cloudflare how long and the browser to ask each time", a
 test("a finished season's page is kept a day, the current season's five minutes", () => {
   const december2026 = new Date(Date.UTC(2026, 11, 15));
   const january2027 = new Date(Date.UTC(2027, 0, 20));
-  expect(KEPT_SETTLED).toBe("public, max-age=86400, stale-while-revalidate=518400");
+  expect(KEPT_SETTLED).toBe(
+    "public, max-age=86400, stale-while-revalidate=518400, stale-if-error=0",
+  );
   expect(edgeLifetime(get("/nfl/players/00-0000001?season=2024"), december2026)).toBe(KEPT_SETTLED);
   expect(edgeLifetime(get("/college/teams?season=2025&tab=roster"), december2026)).toBe(
     KEPT_SETTLED,
@@ -75,10 +77,58 @@ test("a finished season's page is kept a day, the current season's five minutes"
   expect(kept.headers.get(EDGE_HEADER)).toBe(KEPT_SETTLED);
 });
 
-test("game details follow the season in the NFL game ID, while the schedule follows its query", () => {
-  const playoffs = new Date("2027-01-20");
-  expect(edgeLifetime(get("/nfl/games/2025_14_ATL_CLE"), playoffs)).toBe(KEPT_SETTLED);
-  expect(edgeLifetime(get("/nfl/games/2026_14_ATL_CLE?season=2025"), playoffs)).toBe(KEPT);
-  expect(edgeLifetime(get("/nfl/games/401234567"), playoffs)).toBe(KEPT);
-  expect(edgeLifetime(get("/nfl/games?season=2025"), playoffs)).toBe(KEPT_SETTLED);
+test("a game detail page or prefetch never holds back a newly available chart", () => {
+  for (const path of [
+    "/nfl/games/2026_14_ATL_CLE?season=2025",
+    "/nfl/games/401234567",
+    "/college/games/123/?season=2021",
+  ]) {
+    const request = new Request(get(path), {
+      headers: { "X-VoidPages": "true", Purpose: "prefetch" },
+    });
+    const answerNow = withEdgeCache(request, answer(200));
+    expect(answerNow.headers.get("cache-control")).toBe("no-store");
+    expect(answerNow.headers.has(EDGE_HEADER)).toBe(false);
+  }
+  const march = new Date("2027-03-15");
+  expect(edgeLifetime(get("/nfl/games?season=2026"), march)).toBe(KEPT_SETTLED);
+  expect(edgeLifetime(get("/college/games?season=2026"), march)).toBe(KEPT);
+  expect(edgeLifetime(get("/college/recruiting?season=2024"), march)).toBe(KEPT);
+});
+
+test("an old data read shortens the edge lifetime and a stale or failed read prevents storage", () => {
+  const now = new Date("2026-12-31");
+  const data = { refreshAt: now.getTime() + 15_900, expires: now.getTime() + 615_900 };
+  const request = get("/nfl/teams?season=2024");
+  expect(withEdgeCache(request, answer(200), now, data).headers.get(EDGE_HEADER)).toBe(
+    "public, max-age=15, stale-while-revalidate=600, stale-if-error=0",
+  );
+  for (const refreshAt of [0, now.getTime()]) {
+    const live = withEdgeCache(request, answer(200), now, { ...data, refreshAt });
+    expect(live.headers.get("cache-control")).toBe("no-store");
+    expect(live.headers.has(EDGE_HEADER)).toBe(false);
+  }
+});
+
+test("credentials, errors and cookies never receive an implicit or explicit public lifetime", () => {
+  for (const header of ["Cookie", "Authorization", "Cf-Access-Jwt-Assertion"]) {
+    const request = new Request(get("/nfl"), { headers: { [header]: "fixture" } });
+    const response = withEdgeCache(request, answer(200, { [EDGE_HEADER]: KEPT }));
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.has(EDGE_HEADER)).toBe(false);
+  }
+  for (const response of [answer(404), answer(503), answer(200, { "set-cookie": "a=b" })]) {
+    expect(withEdgeCache(get("/nfl"), response).headers.get("cache-control")).toBe("no-store");
+  }
+  for (const policy of ["no-cache", "private", "no-store"]) {
+    expect(keptAtEdge(get("/nfl"), answer(200, { "cache-control": policy }))).toBe(false);
+  }
+});
+
+test("a cached redirect and navigation respect Void's request headers", () => {
+  const redirect = withEdgeCache(get("/games"), answer(308, { location: "/nfl/games" }));
+  expect(redirect.headers.get("vary")).toContain("X-VoidPages-Redirect");
+  const request = new Request(get("/nfl"), { headers: { "X-VoidPages": "true" } });
+  const nav = withEdgeCache(request, answer(200, { vary: "X-VoidPages, X-VoidPages-Version" }));
+  expect(nav.headers.get("vary")).toContain("X-VoidPages-Build");
 });

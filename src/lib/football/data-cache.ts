@@ -1,4 +1,5 @@
 import { remember } from "./memory-cache";
+import type { PublicRead } from "./public-cache";
 
 type CacheLife = { revalidate: number; expire?: number };
 type Entry = { life: CacheLife; tags: string[] };
@@ -8,17 +9,19 @@ export function cached<A extends unknown[], R>(
   name: string,
   entry: (...args: NoInfer<A>) => Entry,
   read: (...args: A) => Promise<R>,
+  share?: (...args: NoInfer<A>) => PublicRead<NoInfer<R>> | undefined,
 ) {
-  return (...args: A) =>
-    remember(
+  return (...args: A) => {
+    const { life, tags } = entry(...args);
+    const shared = share?.(...args);
+    return remember(
       name,
       args,
       () => read(...args),
-      () => {
-        const { life, tags } = entry(...args);
-        return { revalidate: life.revalidate, expire: life.expire, tags };
-      },
+      () => ({ revalidate: life.revalidate, expire: life.expire, tags }),
+      shared && { ...shared, tags, revalidate: life.revalidate },
     );
+  };
 }
 
 /** Determine the lifetime after reading, so a newly finished game can stay longer. */

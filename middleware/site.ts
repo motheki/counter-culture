@@ -1,4 +1,5 @@
-import { pageRead } from "@/lib/football/memory-cache";
+import { pageLifetime, pageRead } from "@/lib/football/memory-cache";
+import { publicCache, publicStore } from "@/lib/football/public-cache";
 import { defineMiddleware } from "void";
 import { declaredBot, footballCrawler, refuseBot } from "@/lib/declared-bot";
 import { withEdgeCache } from "@/lib/edge-cache";
@@ -25,7 +26,8 @@ export default defineMiddleware(async (c, next) => {
     return refuseBot();
   const redirect = movedPage(new URL(request.url));
   if (redirect) return withEdgeCache(request, redirect);
+  if (c.env.KV) publicCache.set(publicStore(c.env.KV));
   pageRead.set(c.isPageRequest());
   await next();
-  c.res = withEdgeCache(request, c.res);
+  c.res = withEdgeCache(request, c.res, new Date(), pageLifetime.get());
 });
