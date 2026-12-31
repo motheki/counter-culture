@@ -86,7 +86,9 @@ export async function getGameInsights(
     return null;
   });
   const result = read?.insights ?? null;
-  if (hasChart(result)) return result;
+  // A live chart can still be missing the final plays. Keep it on screen
+  // while the refresh replaces it with the completed series.
+  if (!read?.refreshing && hasChart(result)) return result;
   const age = game.date ? Date.now() - Date.parse(game.date) : NaN;
   const recent = age >= 0 && age < 7 * 86_400_000;
   if (!recent && !(read?.refreshing && (result?.final || age >= 0))) return result;

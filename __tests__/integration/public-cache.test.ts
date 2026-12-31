@@ -134,6 +134,28 @@ test("a missing binding, failed KV read or failed background write still serves 
   expect(await run(() => getNflTeams(2022))).toHaveLength(1);
   expect(put).toHaveBeenCalledTimes(1);
   expect(rows.size).toBe(0);
+  vi.setSystemTime(Date.now() + 60_000);
+  await run(() => getNflTeams(2022));
+  expect(getTeams).toHaveBeenCalledTimes(3);
+});
+
+test("an expired KV entry preserves the page fallback during an outage until local expiry", async () => {
+  const start = Date.now();
+  const original = await run(() => getNflSnapshot());
+  const page = () =>
+    run(async () => {
+      pageRead.set(true);
+      const value = await getNflSnapshot();
+      expect(pageLifetime.get().refreshAt).toBeLessThanOrEqual(Date.now());
+      return value;
+    });
+  vi.setSystemTime(start + 300_000);
+  getSnapshot.mockRejectedValueOnce(new Error("offline"));
+  expect(await page()).toEqual(original);
+  expect(getSnapshot).toHaveBeenCalledTimes(2);
+  vi.setSystemTime(start + 900_000);
+  getSnapshot.mockRejectedValueOnce(new Error("offline"));
+  await expect(page()).rejects.toThrow("offline");
 });
 
 test("an operator gets a redacted failure if a shared invalidation did not complete", async () => {

@@ -72,6 +72,21 @@ test("a final game bypasses cached pregame lines and refreshes once outside the 
   expect(action).not.toHaveBeenCalled();
 });
 
+test("a live chart stays visible until the final series is ready", async () => {
+  const id = "1006";
+  const live = { ...chart, winProbability: chart.winProbability.slice().reverse() };
+  query.mockResolvedValue({ final: true, stored: { ...old, data: live } });
+  expect(await app.run(() => getGameInsights("cfb", id, recent))).toEqual({
+    final: true,
+    data: live,
+    checkUrl: "/api/insights/1006?league=cfb",
+  });
+  expect((await check(id, "league=cfb")).status).toBe(202);
+  query.mockResolvedValueOnce({ final: true, stored: { ...old, final: true, data: chart } });
+  expect(await (await check(id, "league=cfb")).json()).toEqual(chart.winProbability);
+  expect(mutation).toHaveBeenCalledTimes(1);
+});
+
 test("a college check is read-only through a failure, an empty refresh, and late points", async () => {
   const id = "1001";
   query

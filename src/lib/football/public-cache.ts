@@ -44,7 +44,7 @@ export async function invalidatePublic(binding: KVNamespace, tags: string[]) {
   );
 }
 
-type Stored<R> = { readAt: number; value: R };
+export type Stored<R> = { readAt: number; value: R };
 export type Shared<R> = PublicRead<R> & { tags: string[]; revalidate: number };
 
 /** A miss can be filled, a failed lookup cannot. Never renew a value on hit. */
@@ -52,6 +52,7 @@ export async function lookup<R>(store: KVMap<unknown>, read: Shared<R>) {
   try {
     const markers = read.tags.includes(FOOTBALL_TAG) ? read.tags.map(marker) : [];
     const values = await store.get([read.key, ...markers]);
+    const invalidatedAt = Math.max(0, ...markers.map((key) => Number(values.get(key) ?? 0)));
     const stored = values.get(read.key) as Stored<R> | null;
     const now = Date.now();
     if (
@@ -59,12 +60,12 @@ export async function lookup<R>(store: KVMap<unknown>, read: Shared<R>) {
       Number.isSafeInteger(stored.readAt) &&
       stored.readAt <= now &&
       now - stored.readAt < read.revalidate * 1000 &&
-      markers.every((key) => stored.readAt > Number(values.get(key) ?? 0)) &&
+      stored.readAt > invalidatedAt &&
       stored.value != null &&
       read.accepts(stored.value)
     )
-      return stored;
-    return null;
+      return { stored, invalidatedAt };
+    return { stored: null, invalidatedAt };
   } catch {
     return undefined;
   }
