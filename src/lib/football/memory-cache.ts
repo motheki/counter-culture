@@ -42,7 +42,7 @@ export async function remember<R>(
   shared?: Shared<R>,
 ): Promise<R> {
   const key = JSON.stringify([name, args]);
-  const hit = entries.get(key);
+  let hit = entries.get(key);
   const now = Date.now();
   const start = generation;
   const store = shared && publicCache.get();
@@ -92,13 +92,18 @@ export async function remember<R>(
   async function load() {
     const checked = shared && store ? await lookup(store, shared) : undefined;
     const stored = checked?.stored;
+    // Retire a known-invalid copy before trying the origin, even if that
+    // read fails and the next request cannot reach KV.
+    if (hit && checked && hit.readAt <= checked.invalidatedAt && entries.get(key) === hit) {
+      remove(key);
+      hit = undefined;
+    }
     // KV expiry or a failed write is not an invalidation. Keep the original
     // local deadlines and refresh stale page data in the background.
     if (
       hit?.checkAt !== undefined &&
       hit.checkAt <= now &&
       usable(hit, Date.now()) &&
-      hit.readAt > (checked?.invalidatedAt ?? 0) &&
       hit.readAt >= (stored?.readAt ?? 0) &&
       entries.get(key) === hit &&
       start === generation

@@ -158,6 +158,23 @@ test("an expired KV entry preserves the page fallback during an outage until loc
   await expect(page()).rejects.toThrow("offline");
 });
 
+test("a failed refresh followed by a KV outage cannot restore an invalidated snapshot", async () => {
+  await run(() => getNflSnapshot());
+  vi.setSystemTime(Date.now() + 1);
+  await invalidatePublic(namespace, [FOOTBALL_TAG]);
+  vi.setSystemTime(Date.now() + 300_000);
+  const page = () =>
+    run(() => {
+      pageRead.set(true);
+      return getNflSnapshot();
+    });
+  getSnapshot.mockRejectedValueOnce(new Error("offline"));
+  await expect(page()).rejects.toThrow("offline");
+  get.mockRejectedValueOnce(new Error("KV offline"));
+  getSnapshot.mockRejectedValueOnce(new Error("still offline"));
+  await expect(page()).rejects.toThrow("still offline");
+});
+
 test("an operator gets a redacted failure if a shared invalidation did not complete", async () => {
   put.mockRejectedValueOnce(new Error("fixture unavailable"));
   const raw = new Request("https://fixture.invalid/api/nfl/revalidate?all=true", {
