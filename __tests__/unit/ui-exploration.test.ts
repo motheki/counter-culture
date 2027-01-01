@@ -1,3 +1,4 @@
+import { playerRanks } from "../../src/lib/football/spider";
 import { describe, expect, test } from "vite-plus/test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -235,7 +236,12 @@ describe("relevant, complete football exploration", () => {
         h(NflPlayerProfile, {
           profile: { ...playerProfile, player: passer, metrics: passer.summaryMetrics },
           teams: [home, away],
-          peers: { group: "QB", season: passer.season, players, distributions },
+          peers: playerRanks(passer.summaryMetrics, {
+            group: "QB",
+            season: passer.season,
+            players,
+            distributions,
+          }),
         }),
       );
     // A season filled from a career record alone has no ranked peers.

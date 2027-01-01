@@ -12,7 +12,7 @@ export default function TeamPage(props: Props) {
         teams={props.teams}
         asOfDate={props.asOfDate}
         seasons={profile.seasons ?? [profile.season]}
-        leagueGames={props.leagueGames}
+        context={props.context}
         chart={props.chart}
       />
     </div>

@@ -10,6 +10,7 @@ import { NflQuestion } from "../../src/components/nfl-question";
 import { DivisionGrid } from "../../src/components/nfl/division-grid";
 import { divisionStandings } from "../../src/components/nfl/standings";
 import { NflGames } from "../../src/components/nfl-games";
+import { teamSeason } from "../../src/components/nfl/team-season";
 import { NflTeamProfile } from "../../src/components/nfl-team-profile";
 import { MetricChart } from "../../src/components/nfl/metric-chart";
 import { TeamRoster } from "../../src/components/nfl/team-roster";
@@ -216,7 +217,7 @@ test("a club's games to come are apart from its results, and playoff games name 
       teams={[home, away]}
       seasons={[2026, 2025]}
       asOfDate="2026-10-01"
-      leagueGames={profile.games}
+      context={teamSeason(profile, [home, away], profile.games)}
     />,
   );
   const upcoming = within(screen.getByRole("region", { name: "Upcoming" }));

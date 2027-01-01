@@ -11,9 +11,8 @@ export const useHeroStage = () => useContext(StageContext);
 
 /**
  * The home page's scene: a football drawn with three.js, and whatever
- * `children` put on the ring around it. three.js is fetched after the page is
- * interactive, so it never delays the content; a browser without WebGL gets a
- * flat ball in the same place.
+ * `children` put on the ring around it. The drawing in the first HTML stays
+ * in place until a visible stage has a WebGL frame to show.
  */
 export function HeroStage({ children }: { children?: ReactNode }) {
   const stage = useRef<HTMLDivElement>(null);
@@ -36,32 +35,52 @@ export function HeroStage({ children }: { children?: ReactNode }) {
     const ballElement = ball.current;
     if (!stageElement || !ballElement) return;
     const scope = stageElement.closest<HTMLElement>("[data-hero-scope]") ?? document.body;
-    const running = createHeroEngine({ stage: stageElement, scope, ball: ballElement });
-    engine.current = running;
-    running.setCards(cards.current);
-    // A canvas of its own for each run: a context that has been given back cannot be reused.
     const canvas = document.createElement("canvas");
-    ballElement.insertBefore(canvas, ballElement.firstChild);
-    let football: { dispose(): void } | undefined;
-    let cancelled = false;
-    import("@/components/hero/football")
-      // It resolves when the ball can be drawn without holding the page up.
-      .then(({ createFootball }) => (cancelled ? null : createFootball(canvas)))
-      .then((made) => {
-        if (!made) return;
-        if (cancelled) return made.dispose();
-        football = made;
+    ballElement.prepend(canvas);
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    // The stage owns the context even while the renderer is downloading.
+    let gl: WebGL2RenderingContext | null = null;
+    function stopFootball() {
+      controller.abort();
+      if (gl && !gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
+      gl = null;
+    }
+
+    const startFootball = async () => {
+      try {
+        // Probe on the actual canvas so a successful check doubles as setup.
+        gl = canvas.getContext("webgl2", { alpha: true, antialias: true });
+        if (!gl) return setState("fallback");
+        const { createFootball } = await import("@/components/hero/football");
+        signal.throwIfAborted();
+        const made = await createFootball(canvas, gl, signal);
+        if (signal.aborted) return;
         running.setFootball(made);
         setState("ready");
-      })
-      .catch(() => {
-        if (!cancelled) setState("fallback");
-      });
+      } catch {
+        if (!signal.aborted) {
+          stopFootball();
+          setState("fallback");
+        }
+      }
+    };
+
+    const running = createHeroEngine({
+      stage: stageElement,
+      scope,
+      ball: ballElement,
+      onVisible() {
+        void startFootball();
+      },
+    });
+    engine.current = running;
+    running.setCards(cards.current);
     return () => {
-      cancelled = true;
+      stopFootball();
       engine.current = null;
       running.dispose();
-      football?.dispose();
       canvas.remove();
     };
   }, []);
@@ -70,18 +89,14 @@ export function HeroStage({ children }: { children?: ReactNode }) {
   }, [paused]);
 
   return (
-    <div
-      ref={stage}
-      className="hero-stage"
-      data-state={state}
-      data-fallback={state === "fallback" ? "" : undefined}
-    >
-      <div className="hero-slot" data-ball-slot="all" />
+    <div ref={stage} className="hero-stage" data-state={state}>
+      <div className="hero-slot" data-ball-slot="all" aria-hidden="true">
+        <div ref={ball} className="hero-ball">
+          <FlatFootball />
+        </div>
+      </div>
       <div className="hero-slot" data-ball-slot="league" />
       <StageContext value={context}>{children}</StageContext>
-      <div ref={ball} className="hero-ball" aria-hidden="true">
-        {state === "fallback" && <FlatFootball />}
-      </div>
       <button
         type="button"
         className="hero-pause"

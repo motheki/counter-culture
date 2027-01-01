@@ -42,7 +42,7 @@ jobs:
       # The address is never contacted. Only server code may contain it.
       - name: Build
         run: |
-          bun run build
+          bun run test:build
           worker=.cloudflare/output/v1/workers/default
           grep -rFq "$NEXT_PUBLIC_CONVEX_URL" "$worker/bundle"
           if grep -rFl "$NEXT_PUBLIC_CONVEX_URL" "$worker/assets"; then

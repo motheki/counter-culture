@@ -6,17 +6,14 @@ import { SeasonPicker } from "@/components/season-picker";
 import { Panel } from "@/components/nfl/panel";
 import { CfbEmpty, CfbNote } from "@/components/cfb-shared";
 import { cfbSectionHref, cfbWeekName, cfbWeekParam } from "@/components/cfb-ui";
-import { CfbScoreTiles, featuredOrder } from "@/components/college/score-tiles";
+import { CfbScoreTiles } from "@/components/college/score-tiles";
 import { PollTable } from "@/components/college/poll-table";
 import { ConferenceGrid } from "@/components/college/conference-grid";
 import { CfbLeaderBoard } from "@/components/college/leader-board";
 import { cfbRounds } from "@/components/college/playoffs";
 import { PlayoffSection } from "@/components/data/playoff-section";
 import type { Bracket } from "@/lib/football/bracket";
-import type { CfbLeaders, CfbOverview, CfbScoreboard } from "@/lib/cfb-types";
-
-const HEADLINES = ["passYds", "rushYds", "recYds", "tackles", "sacks", "defInt"];
-const FEATURED = 10;
+import type { highlights } from "./college/highlights";
 
 function More({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -33,24 +30,17 @@ function More({ href, children }: { href: string; children: ReactNode }) {
 export function CfbLanding({
   overview,
   scoreboard,
-  leaders,
+  boards,
   bracket,
   unavailable = { scoreboard: false, leaders: false },
-}: {
-  overview: CfbOverview;
-  scoreboard?: CfbScoreboard | null;
-  leaders?: CfbLeaders | null;
+}: ReturnType<typeof highlights> & {
   /** The season's playoff, which leads the page once its field is set. */
   bracket?: Bracket | null;
   /** Sections whose query failed: shown as unavailable, never as empty. */
   unavailable?: { scoreboard: boolean; leaders: boolean };
 }) {
   const { season } = overview;
-  const games = scoreboard ? featuredOrder(scoreboard.games) : [];
-  const finals = games.filter((game) => game.completed).length;
-  const boards = HEADLINES.flatMap(
-    (key) => leaders?.categories.filter((category) => category.key === key) ?? [],
-  );
+  const games = scoreboard?.games ?? [];
   const week = scoreboard ? cfbWeekName(scoreboard.seasonType, scoreboard.week) : null;
   return (
     <div className="flex flex-col gap-6">
@@ -69,7 +59,7 @@ export function CfbLanding({
       )}
       <Section
         id="results"
-        title={finals ? "Latest results" : "Up next"}
+        title={scoreboard?.hasFinal ? "Latest results" : "Up next"}
         description={week ?? undefined}
         actions={
           <More
@@ -79,12 +69,12 @@ export function CfbLanding({
               scoreboard ? { week: cfbWeekParam(scoreboard.seasonType, scoreboard.week) } : {},
             )}
           >
-            All {scoreboard ? scoreboard.games.length : ""} games
+            All {scoreboard?.total ?? ""} games
           </More>
         }
       >
         {games.length ? (
-          <CfbScoreTiles games={games.slice(0, FEATURED)} />
+          <CfbScoreTiles games={games} />
         ) : (
           <CfbEmpty>
             {unavailable.scoreboard ? "Games are unavailable right now" : "No games this week"}
@@ -141,7 +131,6 @@ export function CfbLanding({
             conferences={overview.fbs}
             season={season}
             compact
-            limit={5}
             moreHref={cfbSectionHref("teams", season)}
             headingLevel={3}
           />

@@ -1,9 +1,11 @@
 import "./mocks/link";
-import { act, render } from "@testing-library/react";
-import { expect, test } from "vite-plus/test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { act, render, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vite-plus/test";
+import { stubGlobal } from "./stub-global";
 import type { OrbitCards as OrbitCardsApi } from "../../src/components/hero/engine";
 import type { OrbitItem } from "../../src/components/hero/deck";
-import { StageContext } from "../../src/components/hero/hero-stage";
+import { HeroStage, StageContext } from "../../src/components/hero/hero-stage";
 import { OrbitCards } from "../../src/components/hero/orbit-cards";
 import { ORBIT_SEATS } from "../../src/components/hero/orbit";
 
@@ -14,7 +16,6 @@ const player = (league: "nfl" | "college", index: number): OrbitItem => ({
   href: `/${league}/players/synthetic-${index}`,
   name: `Synthetic ${league} ${index}`,
   image: null,
-  imageKind: "logo",
   detail: "QB · SYN",
   stat: "Passing yards",
   value: String(1000 + index),
@@ -67,6 +68,42 @@ function mount(random?: () => number) {
     );
   return { view, names, kinds, api: () => api! };
 }
+
+test("the initial HTML includes a decorative football before the renderer loads", () => {
+  const html = document.createElement("div");
+  html.innerHTML = renderToStaticMarkup(<HeroStage />);
+  const drawing = html.querySelector('[data-ball-slot="all"] .hero-ball-flat');
+  expect(drawing?.closest('[aria-hidden="true"]')).toBeTruthy();
+  expect(html.querySelector("canvas")).toBeNull();
+  expect(html.querySelector("button")?.getAttribute("aria-label")).toBe("Pause the animation");
+});
+
+test("a browser without WebGL keeps the drawing and skips the renderer", async () => {
+  const load = vi.fn(() => ({ createFootball: vi.fn() }));
+  vi.doMock("../../src/components/hero/football", load);
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+  stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        callback([{ isIntersecting: true }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const { container } = render(<HeroStage />);
+    await waitFor(() => expect(container.querySelector('[data-state="fallback"]')).toBeTruthy());
+    expect(getContext).toHaveBeenCalledOnce();
+    expect(load).not.toHaveBeenCalled();
+    expect(container.querySelector(".hero-ball-flat")).toBeTruthy();
+  } finally {
+    getContext.mockRestore();
+    vi.doUnmock("../../src/components/hero/football");
+  }
+});
 
 test("the ring is decoration: hidden from assistive technology and out of the tab order", () => {
   const { view, names, api } = mount();

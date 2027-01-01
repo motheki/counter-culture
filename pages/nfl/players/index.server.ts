@@ -18,21 +18,26 @@ export const loader = defineHandler(async (c) => {
   let initial;
   let season;
   let teams: NflTeam[] = [];
+  const list = (year: number) =>
+    Promise.all([
+      searchPlayers({
+        query: q,
+        season: year,
+        position: position || undefined,
+        team: team || undefined,
+        limit: 25,
+        offset: 0,
+      }),
+      getNflTeams(year),
+    ]);
   try {
-    seasons = await getAvailableSeasons();
-    season = requested ?? seasons[0];
-    if (season !== undefined) {
-      [initial, teams] = await Promise.all([
-        searchPlayers({
-          query: q,
-          season,
-          position: position || undefined,
-          team: team || undefined,
-          limit: 25,
-          offset: 0,
-        }),
-        getNflTeams(season),
-      ]);
+    if (requested !== undefined) {
+      season = requested;
+      [seasons, [initial, teams]] = await Promise.all([getAvailableSeasons(), list(requested)]);
+    } else {
+      seasons = await getAvailableSeasons();
+      season = seasons[0];
+      if (season !== undefined) [initial, teams] = await list(season);
     }
   } catch {
     return unavailable(c);

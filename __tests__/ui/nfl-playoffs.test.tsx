@@ -4,6 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vite-plus/test";
 import GamesPage from "../../pages/nfl/games";
+import { teamSeason } from "../../src/components/nfl/team-season";
 import { NflTeamProfile } from "../../src/components/nfl-team-profile";
 import { NflGameProfile } from "../../src/components/nfl-game-profile";
 import { latestResults, nextGames } from "../../src/components/nfl-snapshot";
@@ -92,6 +93,7 @@ test("an upcoming playoff game and its team link back to that season's bracket",
   const { unmount } = render(
     <NflTeamProfile
       profile={{ ...teamProfile, games: [game] }}
+      context={teamSeason({ ...teamProfile, games: [game] }, [home, away])}
       teams={[home, away]}
       seasons={[2026]}
       asOfDate="2027-01-17"

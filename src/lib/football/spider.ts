@@ -293,3 +293,10 @@ export function spiderAxes(metrics: readonly FootballMetric[], peers: SpiderPeer
     };
   });
 }
+
+/** Send one player's ranks, never the full distribution for every peer. */
+export function playerRanks(metrics: readonly FootballMetric[], peers: SpiderPeers | null) {
+  return peers?.players
+    ? { group: peers.group, players: peers.players, axes: spiderAxes(metrics, peers) }
+    : null;
+}

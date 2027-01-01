@@ -48,12 +48,16 @@ export const loader = defineHandler(async (c) => {
       : Promise.resolve(null);
   let results;
   let upcoming;
+  let bracket;
   try {
-    [results, upcoming] = await Promise.all([board(plan.results), board(plan.upcoming)]);
+    [results, upcoming, bracket] = await Promise.all([
+      board(plan.results),
+      board(plan.upcoming),
+      getCfbBracket(schedule, division),
+    ]);
   } catch {
     return unavailable(c);
   }
-  const bracket = await getCfbBracket(schedule, division);
   return { schedule, asked, plan, asOfDate, results, upcoming, bracket, division } as const;
 });
 export type Props = InferProps<typeof loader>;

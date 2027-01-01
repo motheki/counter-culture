@@ -1,3 +1,4 @@
+import { player } from "../fixtures/ui/football";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { createTestEnv } from "void/testing";
 import type { KVNamespace } from "void/cloudflare";
@@ -43,7 +44,11 @@ const store = {
   getSnapshot,
   getDirectory,
   getGameProfile: async (id: string) => ({ game: { id } }),
-  searchPlayers: async () => ({ players: [{}], total: 1, hasMore: false }),
+  searchPlayers: vi.fn(async () => ({
+    players: [{ ...player, season: currentFootballSeason() }],
+    total: 1,
+    hasMore: false,
+  })),
 };
 vi.doMock("../../src/lib/convex-store", () => ({ createConvexNflStore: () => store }));
 const { getNflTeams } = await import("../../src/lib/nfl-teams-server");
@@ -254,4 +259,28 @@ test("only bounded aggregates reach KV, with no source locations, filters, games
   await run(() => getNflDirectory(2024));
   expect([...rows.keys()]).toEqual(["football:v1:nfl:directory:2024"]);
   expect([...rows.values()].join("")).not.toMatch(/fixture\.invalid|filter/);
+});
+
+test("only the unfiltered first page of current players is shared across isolates", async () => {
+  const season = currentFootballSeason();
+  const visit = () => run(() => searchPlayers({ season, query: "" }));
+  await visit();
+  expect(put).toHaveBeenCalledWith(`football:v1:nfl:players:${season}`, expect.any(String), {
+    expirationTtl: 300,
+  });
+  invalidateTag(FOOTBALL_TAG);
+  expect((await visit()).players[0].name).toBe(player.name);
+  expect(store.searchPlayers).toHaveBeenCalledTimes(1);
+  for (const input of [
+    { season: season - 1 },
+    { position: "QB" },
+    { offset: 25 },
+    { team: "1" },
+    { limit: 20 },
+    { query: "smith" },
+  ]) {
+    await run(() => searchPlayers({ season, query: "", ...input }));
+  }
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(put).toHaveBeenCalledTimes(1);
 });

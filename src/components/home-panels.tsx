@@ -1,8 +1,8 @@
-import type { Props } from "../../pages/index.server";
-import { use, type ReactNode } from "react";
+import type { CfbSnapshot } from "@/lib/cfb-types";
+import type { ReactNode } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { ArrowRight } from "lucide-react";
-import type { NflGame } from "@/lib/nfl-types";
+import type { NflGame, NflSnapshot, NflTeam } from "@/lib/nfl-types";
 import { leagueById, type LeagueId } from "@/components/layout/nav-config";
 import { RankedList } from "@/components/data/ranked-list";
 import { ScoreTiles } from "@/components/nfl/score-tiles";
@@ -79,14 +79,13 @@ function Unavailable() {
 
 const TILE_GRID = "grid-cols-2 sm:grid-cols-3 xl:grid-cols-2";
 
-export function NflPanel({ nfl }: Pick<Props, "nfl">) {
-  const { snapshot, teams } = use(nfl);
+export function NflPanel({ snapshot }: { snapshot: NflSnapshot | null }) {
   if (!snapshot)
     return (
       <LeaguePanel league="nfl" snapshotTitle="Latest" snapshot={<Unavailable />} leaders={null} />
     );
   const { season } = snapshot;
-  const byId = new Map(teams.map((team) => [team.id, team]));
+  const byId = new Map<string, NflTeam>();
   for (const game of snapshot.games)
     for (const side of [game.away, game.home])
       if (!byId.has(side.id))
@@ -144,8 +143,7 @@ export function NflPanel({ nfl }: Pick<Props, "nfl">) {
   );
 }
 
-export function CollegePanel({ college }: Pick<Props, "college">) {
-  const snapshot = use(college);
+export function CollegePanel({ snapshot }: { snapshot: CfbSnapshot | null }) {
   if (!snapshot)
     return (
       <LeaguePanel

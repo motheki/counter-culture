@@ -58,7 +58,6 @@ export type Football = {
   /** `size` is the canvas edge in CSS pixels. */
   resize(size: number, pixelRatio: number): void;
   setDark(dark: boolean): void;
-  dispose(): void;
 };
 
 const FIELD_OF_VIEW = 26;
@@ -110,8 +109,9 @@ function paintLeather() {
     blot.addColorStop(0, random() < 0.55 ? "rgba(48,20,7,0.06)" : "rgba(204,128,76,0.05)");
     blot.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = blot;
-    // Drawn again one width to each side, so the picture joins up around the ball.
+    // Only a blot touching an edge needs drawing again on the other side.
     for (const shift of [-width, 0, width]) {
+      if (x + shift + radius < 0 || x + shift - radius > width) continue;
       g.save();
       g.translate(shift, 0);
       g.beginPath();
@@ -145,16 +145,17 @@ function paintPebbles() {
   const cell = size / cells;
   for (let row = 0; row < cells; row++)
     for (let column = 0; column < cells; column++) {
-      const cx = (column + 0.5 + (random() - 0.5) * 0.5) * cell;
-      const cy = (row + 0.5 + (random() - 0.5) * 0.5) * cell;
+      const cx = Math.round((column + 0.5 + (random() - 0.5) * 0.5) * cell);
+      const cy = Math.round((row + 0.5 + (random() - 0.5) * 0.5) * cell);
       const radius = cell * (0.5 + random() * 0.12);
       const reach = Math.ceil(radius);
       for (let dy = -reach; dy <= reach; dy++)
         for (let dx = -reach; dx <= reach; dx++) {
-          const distance = Math.hypot(dx, dy) / radius;
-          if (distance >= 1) continue;
-          const x = (Math.round(cx) + dx + size) % size;
-          const y = (Math.round(cy) + dy + size) % size;
+          const squared = dx * dx + dy * dy;
+          if (squared >= radius * radius) continue;
+          const distance = Math.sqrt(squared) / radius;
+          const x = (cx + dx + size) % size;
+          const y = (cy + dy + size) % size;
           const index = y * size + x;
           heights[index] = Math.max(heights[index], Math.cos((distance * Math.PI) / 2));
         }
@@ -167,7 +168,7 @@ function paintPebbles() {
     for (let x = 0; x < size; x++) {
       const dx = (at(x + 1, y) - at(x - 1, y)) * 2.2;
       const dy = (at(x, y + 1) - at(x, y - 1)) * 2.2;
-      const length = Math.hypot(dx, dy, 1);
+      const length = Math.sqrt(dx * dx + dy * dy + 1);
       const offset = (y * size + x) * 4;
       image.data[offset] = (-dx / length) * 127.5 + 127.5;
       image.data[offset + 1] = (dy / length) * 127.5 + 127.5;
@@ -203,9 +204,13 @@ function profile(from: number, to: number, steps: number, skin = 0) {
  * off the main thread where the browser allows, and the caller shows the ball
  * only then.
  */
-export async function createFootball(canvas: HTMLCanvasElement): Promise<Football> {
+export async function createFootball(
+  canvas: HTMLCanvasElement,
+  context: WebGL2RenderingContext,
+  signal: AbortSignal,
+): Promise<Football> {
   // A small decoration: whichever GPU the page already has is enough.
-  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
+  const renderer = new WebGLRenderer({ canvas, context });
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.setClearColor(0x000000, 0);
@@ -229,16 +234,31 @@ export async function createFootball(canvas: HTMLCanvasElement): Promise<Footbal
   camera.position.z = view / 2 / Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
 
   const disposables: { dispose(): void }[] = [];
+  // Navigation can interrupt any setup stage, including shader compilation.
+  signal.addEventListener(
+    "abort",
+    () => {
+      for (const item of disposables) item.dispose();
+      renderer.dispose();
+    },
+    { once: true },
+  );
+  async function nextTask() {
+    await new Promise<void>((resolve) => setTimeout(resolve));
+    signal.throwIfAborted();
+  }
   const keep = <T extends { dispose(): void }>(item: T) => {
     disposables.push(item);
     return item;
   };
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
+  await nextTask();
   const leatherMap = keep(new CanvasTexture(paintLeather()));
   leatherMap.colorSpace = SRGBColorSpace;
   leatherMap.wrapS = RepeatWrapping;
   leatherMap.anisotropy = anisotropy;
+  await nextTask();
   const grain = keep(new CanvasTexture(paintPebbles()));
   grain.wrapS = grain.wrapT = RepeatWrapping;
   grain.repeat.set(12, 7);
@@ -283,6 +303,7 @@ export async function createFootball(canvas: HTMLCanvasElement): Promise<Footbal
   );
   const lace = keep(new MeshStandardMaterial({ color: "#f1ebdf", roughness: 0.72 }));
 
+  await nextTask();
   // Three meshes, one for each material: parts that never move apart are
   // joined, so the ball is three draws however many laces it has.
   const body = new Mesh(
@@ -389,15 +410,17 @@ export async function createFootball(canvas: HTMLCanvasElement): Promise<Footbal
   const redraw = () => {
     if (latest) draw(latest);
   };
-  canvas.addEventListener("webglcontextrestored", redraw);
+  canvas.addEventListener("webglcontextrestored", redraw, { signal });
 
   // Building the shaders is the slow part of a first visit. Wait for it here
   // rather than in the first frame, but not for ever: a context lost meanwhile
   // would never report them built.
+  await nextTask();
   await Promise.race([
     renderer.compileAsync(scene, camera),
     new Promise((resolve) => setTimeout(resolve, COMPILE_WAIT_MS)),
   ]);
+  signal.throwIfAborted();
   // A material's first draw still costs the driver a moment after its shader
   // is built. Take them one at a time with a breath between, while the canvas
   // is not yet shown, so no single pause is long enough to notice.
@@ -405,7 +428,7 @@ export async function createFootball(canvas: HTMLCanvasElement): Promise<Footbal
   for (const part of parts) {
     for (const other of parts) other.visible = other === part;
     renderer.render(scene, camera);
-    await new Promise((resolve) => setTimeout(resolve));
+    await nextTask();
   }
   for (const part of parts) part.visible = true;
 
@@ -422,13 +445,6 @@ export async function createFootball(canvas: HTMLCanvasElement): Promise<Footbal
       fill.intensity = ROOM_LIGHT * room;
       leather.emissiveIntensity = room;
       shadowStrength = dark ? 0.5 : 0.24;
-    },
-    dispose() {
-      canvas.removeEventListener("webglcontextrestored", redraw);
-      for (const item of disposables) item.dispose();
-      renderer.dispose();
-      // Browsers cap live WebGL contexts; give this one back at once.
-      renderer.forceContextLoss();
     },
   };
 }

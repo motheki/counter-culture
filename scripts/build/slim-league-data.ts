@@ -15,27 +15,46 @@ const HOLDS = /^\/\/ src\/data\/([a-z]+)\/[a-z0-9_]+\.ts\n/;
 const ALIAS = /^ {2}\{ "id_system": "([a-z0-9_]+)", .*\},?$/;
 
 /**
- * A league file's source as the Worker should carry it, or null to leave it as
- * it is. Throws on a file it does not recognize: were the package to lay its
- * data out another way, the build should stop rather than ship it whole or
- * ship a league without its teams.
+ * sdvplot filters out leagues and conferences by program before looking up
+ * team colors. Labels, locations and conference metadata are unused here.
  */
-export function slimLeagueData(code: string): string | null {
+function colorRow(line: string) {
+  // The package writes JS string escapes such as San Jos\xE9.
+  const row: Record<string, unknown> = JSON.parse(
+    line.replace(/,$/, "").replaceAll("\\x", "\\u00"),
+  );
+  const { team_id, program, color_primary, color_secondary } = row;
+  if (
+    typeof team_id !== "string" ||
+    (program !== null && typeof program !== "string") ||
+    (color_primary !== null && typeof color_primary !== "string") ||
+    (color_secondary !== null && typeof color_secondary !== "string")
+  )
+    throw new Error("Unexpected team data in sdvplot.");
+  return "  " + JSON.stringify({ team_id, program, color_primary, color_secondary });
+}
+
+/** Fail the build if the package changes its data layout. */
+export function slimLeagueData(code: string): string {
   const holds = HOLDS.exec(code)?.[1];
-  if (holds === "teams") return null;
   if (holds === "marks") return "export const marks = [];\n";
-  if (holds !== "aliases")
+  if (holds !== "teams" && holds !== "aliases")
     throw new Error("A league data file is not teams, aliases or marks: see slim-league-data.ts.");
 
   const lines = code.trimEnd().split("\n");
   const [opening, closing, exported] = [lines[1], lines.at(-3), lines.at(-1)];
-  if (opening !== "var aliases = [" || closing !== "];" || exported !== "export { aliases };")
-    throw new Error("A league's aliases are not laid out as slim-league-data.ts reads them.");
-  const kept = lines.slice(2, -3).filter((line) => {
+  if (opening !== `var ${holds} = [` || closing !== "];" || exported !== `export { ${holds} };`)
+    throw new Error(`Unexpected sdvplot ${holds} layout.`);
+  const rows = lines.slice(2, -3);
+  if (holds === "teams") {
+    if (!rows.length) throw new Error("No teams in sdvplot league data.");
+    return [opening, rows.map(colorRow).join(",\n"), closing, exported, ""].join("\n");
+  }
+  const kept = rows.filter((line) => {
     const system = ALIAS.exec(line)?.[1];
     if (!system) throw new Error(`Not one alias to a line: ${line.slice(0, 80)}`);
     return KEPT_ID_SYSTEMS.has(system);
   });
   if (!kept.length) throw new Error("A league's aliases name none of the id systems kept.");
-  return ["var aliases = [", ...kept, "];", "export { aliases };", ""].join("\n");
+  return [opening, ...kept, closing, exported, ""].join("\n");
 }

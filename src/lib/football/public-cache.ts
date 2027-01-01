@@ -3,13 +3,14 @@ import { requestLocal, waitUntil } from "void/handler";
 import { createKV, type KVMap } from "void/kv";
 import { FOOTBALL_TAG, HISTORICAL_CACHE } from "./cache-policy";
 
-// Opt in only the two five-minute homepage reads and two daily aggregates
+// Share the homepage, the current player directory and two daily aggregates
 // per finished season in each league. Cold locations may race to fill a key.
 // Never derive keys from URLs, free text, cursors or individual entity IDs.
 // Bump the prefix for an incompatible change to a stored DTO.
 type PublicKey =
   | "nfl:snapshot"
   | "cfb:snapshot"
+  | `nfl:players:${number}`
   | `nfl:teams:${number}`
   | `nfl:directory:${number}`
   | `cfb:leaders:${number}`

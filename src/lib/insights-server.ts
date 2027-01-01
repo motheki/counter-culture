@@ -1,3 +1,4 @@
+import { waitUntil } from "void/handler";
 /** Server adapter for game insights (win probability, betting lines). */
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
@@ -66,9 +67,11 @@ const insights = cachedBySettled(
       // request that is left waiting on another's work, so this one is sent on
       // its own.
       if (!doc.fresh)
-        await clientForInsights()
-          .mutation(api.insights.read.refresh, { league, id }, { skipQueue: true })
-          .catch(() => undefined);
+        waitUntil(
+          clientForInsights()
+            .mutation(api.insights.read.refresh, { league, id }, { skipQueue: true })
+            .catch(() => undefined),
+        );
       return {
         insights: { final: known.final, data: doc.data },
         refreshing: !doc.fresh,

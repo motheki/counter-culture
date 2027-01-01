@@ -3,6 +3,10 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* When adopting one of these unused shadcn templates, remove it from this
+   list so Tailwind generates its utilities. */
+@source not "./components/ui/{avatar,dialog,label,navigation-menu,toggle,toggle-group}.tsx";
+
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 @theme inline {
@@ -31,7 +35,7 @@
   --radius-md: 0.625rem;
   --radius-lg: 0.875rem;
   --radius-xl: 1.125rem;
-  --font-sans: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-mono: var(--font-sans);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -628,20 +632,26 @@ body {
 .hero-slot {
   position: absolute;
   inset: 6rem var(--stage-gutter) 0.5rem;
-  visibility: hidden;
+}
+.hero-slot[data-ball-slot="all"] {
+  container-type: size;
+  /* Cards behind the ball stack under 20, cards in front above it. */
+  z-index: 20;
 }
 .hero-ball {
   position: absolute;
   top: 0;
   left: 0;
-  /* Cards behind the ball stack under 20, cards in front above it. */
-  z-index: 20;
-  opacity: 0;
-  transition: opacity 500ms ease-out;
+  /* The opening pose before hydration. Match layoutIn's slot and the square
+     canvas, 1.5 ball lengths across, until the engine takes over. */
+  width: clamp(180px, min(66cqw, 96cqh), 630px);
+  aspect-ratio: 1;
+  transform: translate3d(
+    calc(50cqw - 50%),
+    calc(50cqh - 50% - clamp(50px, min(10cqw, 14cqh), 70px)),
+    0
+  );
   will-change: transform;
-}
-.hero-stage:not([data-state="loading"]) .hero-ball {
-  opacity: 1;
 }
 .hero-ball canvas,
 .hero-ball-flat {
@@ -649,6 +659,11 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
+  transition: opacity 500ms ease-out;
+}
+.hero-stage[data-state="ready"] .hero-ball-flat,
+.hero-stage:not([data-state="ready"]) .hero-ball canvas {
+  opacity: 0;
 }
 .hero-ball-flat {
   scale: var(--ball-scale, 1);

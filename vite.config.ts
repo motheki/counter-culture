@@ -48,9 +48,28 @@ function slimColorLeagues(): Plugin {
       handler(code, id) {
         const league = LEAGUE_DATA.exec(id)?.[1];
         if (!league || !COLOR_LEAGUES.has(league)) return;
-        const slim = slimLeagueData(code);
-        return slim === null ? undefined : { code: slim, map: null };
+        return { code: slimLeagueData(code), map: null };
       },
+    },
+  };
+}
+
+/**
+ * Void reserves one of Cloudflare's 100 routing rules for the Worker. If the
+ * JS chunks no longer fit, they all lose asset bypass and immutable headers.
+ * Extend Void's first-load groups after it sets them so the shell stays split
+ * from lazy pages. Cap both chunk size and the cost of repeated copies.
+ */
+function inlineSmallChunks(): Plugin {
+  return {
+    name: "inline-small-chunks",
+    apply: "build",
+    enforce: "post",
+    applyToEnvironment: (environment) => environment.name === "client",
+    outputOptions(output) {
+      if (typeof output.codeSplitting === "object") {
+        output.codeSplitting.inlineChunks = { maxSize: 8192, maxDuplicatedSize: 8192 };
+      }
     },
   };
 }
@@ -88,7 +107,10 @@ export default defineConfig(({ mode }) => {
           slimColorLeagues(),
           voidPlugin(),
           voidReact({ viewTransitions: false }),
+          inlineSmallChunks(),
         ],
+    // Skip unused re-exports in large, side-effect-free packages such as Lucide.
+    build: { rolldownOptions: { experimental: { lazyBarrel: true } } },
     resolve: { tsconfigPaths: true },
     environments: testing
       ? undefined

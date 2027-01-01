@@ -7,18 +7,12 @@ const title = "College football";
 
 export default function CollegePage(props: Props) {
   if ("unavailable" in props) return <CfbUnavailable title="College football" />;
-  const { season, overview, scoreboard, leaders, bracket, seasons, failed } = props;
-  if (!overview)
+  const { season, data, bracket, seasons, failed } = props;
+  if (!data)
     return <CfbNoSeason title={title} pathname="/college" seasons={seasons} requested={season} />;
   return (
     <div data-testid="cfb-content">
-      <CfbLanding
-        overview={overview}
-        scoreboard={scoreboard}
-        leaders={leaders}
-        bracket={bracket}
-        unavailable={failed}
-      />
+      <CfbLanding {...data} bracket={bracket} unavailable={failed} />
     </div>
   );
 }
