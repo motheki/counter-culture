@@ -6,7 +6,7 @@ import { SectionBar } from "@/components/layout/section-bar";
 import { sectionCrumbs } from "@/components/layout/nav-config";
 import { StatGrid } from "@/components/data/stat-grid";
 import { EntityImage } from "@/components/data/entity-image";
-import type { NflGame, NflTeam, TeamProfile } from "@/lib/nfl-types";
+import type { NflTeam, TeamProfile } from "@/lib/nfl-types";
 import { SeasonPicker } from "@/components/season-picker";
 import { gameHref, nflHref, teamStyle } from "@/components/nfl-ui";
 import type { ThemeColor } from "@/lib/football/team-colors";
@@ -28,14 +28,9 @@ import {
   teamGame,
   type TeamGame,
 } from "@/components/nfl/game-bits";
-import { nflByes, nflPlayoffRounds, type NflRound } from "@/components/nfl/playoffs";
-import {
-  formatRecord3,
-  ordinalRank,
-  signed,
-  standings,
-  type Standing,
-} from "@/components/nfl/standings";
+import type { NflRound } from "@/components/nfl/playoffs";
+import { formatRecord3, ordinalRank, signed } from "@/components/nfl/standings";
+import type { teamSeason } from "@/components/nfl/team-season";
 import { STAT_CATEGORIES, metricLookup, type Lookup } from "@/components/nfl/stat-columns";
 import {
   Table,
@@ -96,24 +91,20 @@ export function NflTeamProfile({
   teams,
   seasons,
   asOfDate,
-  leagueGames,
+  context,
   chart,
 }: {
   profile: Omit<TeamProfile, "sources">;
   teams: NflTeam[];
   seasons: number[];
   asOfDate?: string;
-  /** Every game of the season, for the division standing; absent when unavailable. */
-  leagueGames?: NflGame[] | null;
+  context: ReturnType<typeof teamSeason>;
   /** The club's chart color per theme; the clamped team color without it. */
   chart?: ThemeColor | null;
 }) {
   const byId = new Map(teams.map((team) => [team.id, team]));
-  const table = standings(teams.length ? teams : [p.team], leagueGames ?? p.games);
-  const standing: Standing | undefined = table.get(p.team.id);
-  const divisionSize = [...table.values()].filter(
-    (row) => row.team.division && row.team.division === p.team.division,
-  ).length;
+  const { standing, divisionSize } = context;
+  const rounds = context.rounds && new Map(context.rounds);
   const schedule = [...p.games]
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
     .map((game) => teamGame(game, p.team.id));
@@ -126,7 +117,6 @@ export function NflTeamProfile({
   );
   // Played games, and any left without a result, in schedule order.
   const results = schedule.filter((entry) => !upcoming.includes(entry));
-  const rounds = leagueGames || p.season >= 1999 ? nflPlayoffRounds(leagueGames ?? p.games) : null;
   const playoffLink = rounds?.size ? (
     <Link
       href={`${nflHref("games", p.season)}#playoffs`}
@@ -137,12 +127,7 @@ export function NflTeamProfile({
   ) : null;
   const playoffResults = results.some((entry) => entry.game.seasonType === "POST");
   const playoffUpcoming = upcoming.some((entry) => entry.game.seasonType === "POST");
-  const bye =
-    !playoffResults &&
-    !playoffUpcoming &&
-    rounds?.size &&
-    leagueGames &&
-    nflByes(leagueGames, teams).some((team) => team.id === p.team.id);
+  const bye = !playoffResults && !playoffUpcoming && context.bye;
   const totals = metricLookup(p.metrics);
   const games = totals("games");
   const history = [...(p.seasonHistory ?? [])]
@@ -161,7 +146,7 @@ export function NflTeamProfile({
       key: "division",
       label: p.team.division ?? "Division",
       value:
-        leagueGames && standing && record && record.w + record.l + record.t > 0 && divisionSize > 1
+        standing && record && record.w + record.l + record.t > 0 && divisionSize > 1
           ? `${ordinalRank(standing.rank)} of ${divisionSize}`
           : "—",
     },

@@ -157,7 +157,7 @@ function OrbitCard({ item }: { item: OrbitItem }) {
       ) : (
         <>
           <span className="flex items-center gap-2.5">
-            <EntityImage decorative src={item.image} name={item.name} kind={item.imageKind} />
+            <EntityImage decorative src={item.image} name={item.name} kind="logo" />
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="truncate text-sm font-semibold">{item.name}</span>
               <span className="truncate text-xs text-muted-foreground">

@@ -1,6 +1,12 @@
+import { playerRanks } from "@/lib/football/spider";
 import { publicSources } from "@/lib/nflread";
 import { defineHandler, defineHead, type InferProps } from "void";
-import { getPlayerProfile, getFootballToday, getPositionPeers } from "@/lib/nfl-server";
+import {
+  getPlayerProfile,
+  getFootballToday,
+  getPositionPeers,
+  leaderPosition,
+} from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
 import { teamChartColor } from "@/lib/football/team-colors";
 import { validId } from "@/components/nfl-ui";
@@ -12,6 +18,10 @@ export const loader = defineHandler(async (c) => {
   const season = await readSeason(c, "nfl");
   const id = c.req.param("id")!;
   if (!validId(id)) return c.notFound();
+  const ranks = (year: number, position: string) =>
+    getPositionPeers(year, position).catch(() => null);
+  const hint = season === undefined ? undefined : leaderPosition(id, season);
+  const early = season !== undefined && hint ? ranks(season, hint) : null;
   let profile;
   let requestedTeams;
   try {
@@ -25,9 +35,11 @@ export const loader = defineHandler(async (c) => {
   if (!profile) return c.notFound();
   let teams;
   // The percentile profile is an enhancement: its failure never hides the profile.
-  const peersRequest = getPositionPeers(profile.player.season, profile.player.position).catch(
-    () => null,
-  );
+  const { player } = profile;
+  const peersRequest =
+    early && season === player.season && hint === player.position
+      ? early
+      : ranks(player.season, player.position);
   try {
     teams =
       requestedTeams && season === profile.player.season
@@ -41,7 +53,7 @@ export const loader = defineHandler(async (c) => {
     chart: await teamChartColor("nfl", profile.player.team),
     teams,
     asOfDate: await getFootballToday(),
-    peers: await peersRequest,
+    peers: playerRanks(player.summaryMetrics ?? [], await peersRequest),
   };
 });
 export type Props = InferProps<typeof loader>;

@@ -1,3 +1,4 @@
+import { teamSeason } from "@/components/nfl/team-season";
 import { publicSources } from "@/lib/nflread";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { getTeamProfile, getFootballToday, getNflDirectory } from "@/lib/nfl-server";
@@ -17,35 +18,31 @@ export const loader = defineHandler(async (c) => {
   } catch {
     return c.notFound();
   }
+  // The directory already contains the team index. Start it with the profile
+  // when the season is known, and respect a profile's season fallback.
+  const directory = (year: number) => getNflDirectory(year, "games").catch(() => null);
   let profile;
-  let requestedTeams;
+  const requested = season === undefined ? null : directory(season);
   try {
-    [profile, requestedTeams] = await Promise.all([
-      getTeamProfile(canonicalId, season),
-      season === undefined ? Promise.resolve(null) : getNflTeams(season),
-    ]);
+    profile = await getTeamProfile(canonicalId, season);
   } catch {
     return unavailable(c);
   }
   if (!profile) return c.notFound();
+  const league = await (season === profile.season ? requested : directory(profile.season));
+  const selected = league?.season === profile.season ? league : null;
   let teams;
-  // The division standing is an enhancement: without the league schedule the profile still renders.
-  const league = getNflDirectory(profile.season, "games").catch(() => null);
   try {
-    teams =
-      requestedTeams && season === profile.season
-        ? requestedTeams
-        : await getNflTeams(profile.season);
+    teams = selected?.teams.length ? selected.teams : await getNflTeams(profile.season);
   } catch {
     return unavailable(c);
   }
-  const directory = await league;
   return {
     profile: publicSources(profile),
     chart: await teamChartColor("nfl", profile.team.id),
     teams,
     asOfDate: await getFootballToday(),
-    leagueGames: directory?.season === profile.season ? directory.games : null,
+    context: teamSeason(profile, teams, selected?.games),
   };
 });
 export type Props = InferProps<typeof loader>;

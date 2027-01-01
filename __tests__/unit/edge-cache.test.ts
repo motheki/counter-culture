@@ -36,13 +36,13 @@ test("the API and built files keep the lifetimes they set themselves", () => {
   }
 });
 
-test("a kept page tells Cloudflare how long and the browser to ask each time", async () => {
+test("current pages allow short browser reuse and background revalidation", async () => {
   const rendered = answer(200, {
     vary: "X-VoidPages, X-VoidPages-Version",
   });
   const kept = withEdgeCache(get("/nfl/players/00-0000001?season=2026"), rendered);
   expect(kept.headers.get(EDGE_HEADER)).toBe(KEPT);
-  expect(kept.headers.get("cache-control")).toBe(ASK_EACH_TIME);
+  expect(kept.headers.get("cache-control")).toBe("public, max-age=60, stale-while-revalidate=120");
   // Cloudflare keeps a page and its navigation payload apart by this header.
   expect(kept.headers.get("vary")).toBe("X-VoidPages, X-VoidPages-Version");
   expect(await kept.text()).toBe("page");
@@ -75,6 +75,7 @@ test("a finished season's page is kept a day, the current season's five minutes"
 
   const kept = withEdgeCache(get("/nfl/games?season=2023"), answer(200), december2026);
   expect(kept.headers.get(EDGE_HEADER)).toBe(KEPT_SETTLED);
+  expect(kept.headers.get("cache-control")).toBe("public, max-age=300, stale-while-revalidate=600");
 });
 
 test("a game detail page or prefetch never holds back a newly available chart", () => {
@@ -100,6 +101,9 @@ test("an old data read shortens the edge lifetime and a stale or failed read pre
   const now = new Date("2026-12-31");
   const data = { refreshAt: now.getTime() + 15_900, expires: now.getTime() + 615_900 };
   const request = get("/nfl/teams?season=2024");
+  expect(withEdgeCache(request, answer(200), now, data).headers.get("cache-control")).toBe(
+    "public, max-age=15",
+  );
   expect(withEdgeCache(request, answer(200), now, data).headers.get(EDGE_HEADER)).toBe(
     "public, max-age=15, stale-while-revalidate=600, stale-if-error=0",
   );
@@ -127,8 +131,24 @@ test("credentials, errors and cookies never receive an implicit or explicit publ
 
 test("a cached redirect and navigation respect Void's request headers", () => {
   const redirect = withEdgeCache(get("/games"), answer(308, { location: "/nfl/games" }));
+  expect(redirect.headers.get("cache-control")).toBe(ASK_EACH_TIME);
   expect(redirect.headers.get("vary")).toContain("X-VoidPages-Redirect");
   const request = new Request(get("/nfl"), { headers: { "X-VoidPages": "true" } });
   const nav = withEdgeCache(request, answer(200, { vary: "X-VoidPages, X-VoidPages-Version" }));
   expect(nav.headers.get("vary")).toContain("X-VoidPages-Build");
+});
+
+test("Cloudflare clearance alone permits public pages but never a session or a private response", () => {
+  const cookie = "cf_clearance=test; __cf_bm=test; _cfuvid=test";
+  const visit = (value: string, path = "/nfl") =>
+    new Request(get(path), { headers: { cookie: value } });
+  expect(keptAtEdge(visit(cookie), answer(200))).toBe(true);
+  for (const value of [
+    cookie + "; session=private",
+    "cf_clearance_backup=test",
+    "session=private; " + cookie,
+  ])
+    expect(withEdgeCache(visit(value), answer(200)).headers.get("cache-control")).toBe("no-store");
+  expect(keptAtEdge(visit(cookie), answer(200, { "set-cookie": "session=new" }))).toBe(false);
+  expect(keptAtEdge(visit(cookie), answer(200, { "cache-control": "private" }))).toBe(false);
 });

@@ -18,15 +18,25 @@ const rows = (code: string) =>
     );
 
 for (const league of ["nfl", "cfb"])
-  test(`${league}: teams are left whole, logos dropped, and every team is still found by its ESPN id`, () => {
+  test(`${league}: chart colors, team filtering and ESPN ids survive the build`, () => {
     const sources = files(league);
     const holding = (kind: string) => sources.find((code) => code.includes(`/data/${kind}/`))!;
     expect(sources).toHaveLength(3);
-    expect(slimLeagueData(holding("teams"))).toBeNull();
+    const teams = holding("teams");
+    const colors = slimLeagueData(teams);
+    expect(rows(colors)).toEqual(
+      rows(teams).map(({ team_id, program, color_primary, color_secondary }) => ({
+        team_id,
+        program,
+        color_primary,
+        color_secondary,
+      })),
+    );
+    expect(colors.length).toBeLessThan(teams.length / 2);
     expect(slimLeagueData(holding("marks"))).toBe("export const marks = [];\n");
 
     const all = rows(holding("aliases"));
-    const slim = slimLeagueData(holding("aliases"))!;
+    const slim = slimLeagueData(holding("aliases"));
     const kept = rows(slim);
     expect(kept).toEqual(all.filter((row) => KEPT_ID_SYSTEMS.has(row.id_system)));
     expect(slim.length).toBeLessThan(holding("aliases").length / 3);
@@ -41,6 +51,11 @@ for (const league of ["nfl", "cfb"])
 test("a file the package lays out another way stops the build", () => {
   expect(() => slimLeagueData("// src/data/venues/cfb.ts\nvar venues = [];\n")).toThrow();
   expect(() => slimLeagueData("var aliases = [];\n")).toThrow();
+  expect(() =>
+    slimLeagueData(
+      '// src/data/teams/cfb.ts\nvar teams = [\n  { "team_id": "1", "program": "football" }\n];\n\nexport { teams };\n',
+    ),
+  ).toThrow();
   expect(() =>
     slimLeagueData(
       '// src/data/aliases/cfb.ts\nvar aliases = [{ "id_system": "espn" }];\n\nexport { aliases };\n',

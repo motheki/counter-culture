@@ -1,3 +1,4 @@
+import { highlights } from "../../src/components/college/highlights";
 import { push, Routed } from "./mocks/navigation";
 import { run } from "./agent-steps";
 import { render, screen, within } from "@testing-library/react";
@@ -145,7 +146,7 @@ test("overview: the playoff bracket leads the page once the field is set", () =>
   const headings = () =>
     screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
   const view = render(
-    <CfbLanding overview={overview} scoreboard={scoreboard} leaders={leaders} bracket={bracket} />,
+    <CfbLanding {...highlights(overview, scoreboard, leaders)} bracket={bracket} />,
   );
   expect(headings().slice(0, 2)).toEqual(["Playoffs", "Latest results"]);
   const drawn = within(
@@ -155,12 +156,12 @@ test("overview: the playoff bracket leads the page once the field is set", () =>
   expect(drawn.getByText("S1")).toBeTruthy();
   view.unmount();
   // No field yet: the page opens on its games, with no placeholder above them.
-  render(<CfbLanding overview={overview} scoreboard={scoreboard} leaders={leaders} />);
+  render(<CfbLanding {...highlights(overview, scoreboard, leaders)} />);
   expect(headings()).not.toContain("Playoffs");
 });
 
 test("overview: featured games, the poll, leaders and condensed standings", () => {
-  render(<CfbLanding overview={overview} scoreboard={scoreboard} leaders={leaders} />);
+  render(<CfbLanding {...highlights(overview, scoreboard, leaders)} />);
   expect(screen.getByRole("heading", { level: 1, name: "College football" })).toBeTruthy();
   for (const name of ["Latest results", "AP Top 25", "Leaders", "Standings"])
     expect(screen.getByRole("heading", { level: 2, name })).toBeTruthy();
@@ -203,7 +204,7 @@ test("on a phone the poll keeps four columns; votes and movement join from sm", 
 });
 
 test("an overview without a poll or games says so in one line", () => {
-  render(<CfbLanding overview={{ ...overview, poll: null }} scoreboard={null} leaders={null} />);
+  render(<CfbLanding {...highlights({ ...overview, poll: null }, null, null)} />);
   expect(screen.getByText("No AP poll published for 2025")).toBeTruthy();
   expect(screen.getByText("No games this week")).toBeTruthy();
 });
@@ -211,9 +212,7 @@ test("an overview without a poll or games says so in one line", () => {
 test("a failed section reads as unavailable, never as an empty week or season", () => {
   render(
     <CfbLanding
-      overview={overview}
-      scoreboard={null}
-      leaders={null}
+      {...highlights(overview, null, null)}
       unavailable={{ scoreboard: true, leaders: true }}
     />,
   );

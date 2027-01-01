@@ -33,7 +33,7 @@ export function ConferenceGrid({
   moreHref,
   headingLevel = 2,
 }: {
-  conferences: CfbConference[];
+  conferences: (CfbConference & { total?: number })[];
   season: number;
   /** Records only, for the overview. */
   compact?: boolean;
@@ -53,7 +53,8 @@ export function ConferenceGrid({
       {conferences.map((conference) => {
         const id = conferenceId(conference.name);
         const rows = limit ? conference.teams.slice(0, limit) : conference.teams;
-        const hidden = conference.teams.length - rows.length;
+        const total = conference.total ?? conference.teams.length;
+        const hidden = total - rows.length;
         return (
           <section
             key={conference.name}
@@ -65,7 +66,7 @@ export function ConferenceGrid({
             <Heading id={`${id}-title`} className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-semibold">{conference.name}</span>
               <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                {conference.teams.length} teams
+                {total} teams
               </span>
             </Heading>
             <Table aria-label={`${conference.name} standings`} stickyFirstColumn={false}>

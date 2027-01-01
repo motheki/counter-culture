@@ -11,6 +11,9 @@ export const loader = defineHandler(async (c) => {
   const season = await readSeason(c, "college");
   const id = c.req.param("id")!;
   if (!isCfbId(id)) return c.notFound();
+  // Recruiting is optional. Overlap it with the profile for a known year.
+  const signingClass = (year: number) => getCfbRecruiting(year + 1).catch(() => null);
+  const requested = season === undefined ? null : signingClass(season);
   let profile;
   try {
     profile = await getCfbTeam(id, season);
@@ -19,7 +22,7 @@ export const loader = defineHandler(async (c) => {
   }
   if (!profile) return c.notFound();
   // The class that signs during this season. Recruiting never breaks the page.
-  const recruiting = await getCfbRecruiting(profile.season + 1).catch(() => null);
+  const recruiting = await (season === profile.season ? requested : signingClass(profile.season));
   const teamId = profile.team.teamId;
   const entry = recruiting?.teams.find((team) => team.teamId === teamId);
   const commits = recruiting?.prospects.filter((prospect) => prospect.commit?.teamId === teamId);

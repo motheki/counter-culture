@@ -1,8 +1,7 @@
 import { currentCfbSeason } from "./cfb/season";
 import { currentFootballSeason, CURRENT_CACHE, HISTORICAL_CACHE } from "./football/cache-policy";
 
-/** Workers Cache can answer before the Worker runs. Let the browser check
- * each time and keep document, navigation and redirect variants separate. */
+/** Redirects still check with the edge on each visit. */
 export const ASK_EACH_TIME = "public, max-age=0, must-revalidate";
 export const EDGE_HEADER = "Cloudflare-CDN-Cache-Control";
 
@@ -23,6 +22,16 @@ const SAME_FOR_ALL = new Set([200, 301, 302, 307, 308]);
 
 type Deadlines = { refreshAt: number; expires: number };
 
+// Cloudflare sets these before our Worker runs. They have no bearing on
+// public sports results. Keep every unknown or application cookie private.
+function hasAppCookie(request: Request) {
+  const cookies = request.headers.get("cookie");
+  return (
+    cookies !== null &&
+    cookies.split(";").some((pair) => !/^(?:cf_clearance|__cf_bm|_cfuvid)=/.test(pair.trim()))
+  );
+}
+
 function responsePolicy(request: Request, response: Response) {
   const { pathname } = new URL(request.url);
   // Omitting a cache header alone permits heuristic caching (including 404s).
@@ -30,7 +39,7 @@ function responsePolicy(request: Request, response: Response) {
     response.status >= 400 ||
     response.headers.has("set-cookie") ||
     request.headers.has("authorization") ||
-    request.headers.has("cookie") ||
+    (pathname.startsWith("/api/") ? request.headers.has("cookie") : hasAppCookie(request)) ||
     request.headers.has("cf-access-jwt-assertion") ||
     // A missing chart can become available on the next read. This includes
     // prefetches, where Void can inline the result instead of streaming it.
@@ -54,7 +63,7 @@ export function keptAtEdge(request: Request, response: Response): boolean {
 }
 
 /** Only a route that actually reads a season can opt into the long lifetime. */
-export function edgeLifetime(request: Request, now = new Date(), data?: Deadlines): string {
+function lifetimes(request: Request, now: Date, data?: Deadlines) {
   const { pathname, searchParams } = new URL(request.url);
   const seasons = searchParams.getAll("season");
   const league = /^\/(nfl|college)(?:\/(?:teams|players|leaders|games)(?:\/[^/]+)?)?\/?$/.exec(
@@ -65,14 +74,26 @@ export function edgeLifetime(request: Request, now = new Date(), data?: Deadline
     pathname === "/sources" ||
     (league && seasons.length === 1 && /^\d{4}$/.test(seasons[0]) && Number(seasons[0]) < current);
   const life = historical ? HISTORICAL_CACHE : CURRENT_CACHE;
-  if (!data) return historical ? KEPT_SETTLED : KEPT;
-  const fresh = Math.min(life.revalidate, Math.floor((data.refreshAt - now.getTime()) / 1000));
-  if (fresh <= 0) return "no-store";
+  const fresh = data
+    ? Math.min(life.revalidate, Math.floor((data.refreshAt - now.getTime()) / 1000))
+    : life.revalidate;
+  if (fresh <= 0) return null;
   const stale = Math.min(
     life.expire - life.revalidate,
-    Math.floor((data.expires - now.getTime()) / 1000) - fresh,
+    data ? Math.floor((data.expires - now.getTime()) / 1000) - fresh : Infinity,
   );
-  return directives(fresh, stale);
+  // A browser revisit can revalidate in the background while the original
+  // snapshot is still fresh. Never add another window to a nearly expired hit.
+  const maxAge = Math.min(life.stale, fresh);
+  const swr = Math.min(maxAge * 2, fresh - maxAge);
+  return {
+    edge: directives(fresh, stale),
+    browser: `public, max-age=${maxAge}` + (swr ? `, stale-while-revalidate=${swr}` : ""),
+  };
+}
+
+export function edgeLifetime(request: Request, now = new Date(), data?: Deadlines) {
+  return lifetimes(request, now, data)?.edge ?? "no-store";
 }
 
 export function withEdgeCache(
@@ -84,11 +105,11 @@ export function withEdgeCache(
   const policy = responsePolicy(request, response);
   if (policy === "passthrough") return response;
   if (policy === "no-store") return noStore(response);
-  const lifetime = edgeLifetime(request, now, data);
-  if (lifetime === "no-store") return noStore(response);
+  const lifetime = lifetimes(request, now, data);
+  if (!lifetime) return noStore(response);
   const kept = new Response(response.body, response);
-  kept.headers.set(EDGE_HEADER, lifetime);
-  kept.headers.set("Cache-Control", ASK_EACH_TIME);
+  kept.headers.set(EDGE_HEADER, lifetime.edge);
+  kept.headers.set("Cache-Control", response.status === 200 ? lifetime.browser : ASK_EACH_TIME);
   if (response.headers.has("location")) kept.headers.append("Vary", "X-VoidPages-Redirect");
   if (request.headers.has("X-VoidPages")) kept.headers.append("Vary", "X-VoidPages-Build");
   return kept;

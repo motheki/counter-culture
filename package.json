@@ -15,6 +15,7 @@
     "test:unit": "vp test --project unit",
     "test:convex": "vp test --project convex",
     "test:ui": "vp test --project ui",
+    "test:build": "vp build && node scripts/build/check-asset-cache.ts",
     "test:browser": "playwright test ./__tests__/browser/interface.spec.ts",
     "data:refresh": "node --import tsx scripts/convex/refresh.ts",
     "data:gaps": "node --import tsx scripts/convex/gaps.ts",
@@ -25,7 +26,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
-    "@fontsource-variable/geist-mono": "6.0.2",
+    "@fontsource/ibm-plex-mono": "6.0.2",
     "@sportsdataverse/sdvplot": "0.5.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@ui-sdk/core": "^0.1.0-beta.26",

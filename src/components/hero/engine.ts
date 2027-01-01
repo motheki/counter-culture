@@ -60,6 +60,8 @@ export function createHeroEngine(elements: {
   scope: HTMLElement;
   /** The element that carries the canvas. */
   ball: HTMLElement;
+  /** Start the renderer once, when the stage and its tab are both visible. */
+  onVisible?: () => void;
 }): HeroEngine {
   const { stage, scope, ball } = elements;
   const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -69,17 +71,19 @@ export function createHeroEngine(elements: {
   let cards: OrbitCards | null = null;
   let paused = false;
   let held = false;
-  let onScreen = true;
+  let onScreen = false;
+  let start = elements.onVisible;
   let disposed = false;
   let frame = 0;
   let last = 0;
   const budget = createFrameBudget();
-  let activeUntil = 0;
 
   // Measured from the page, not per frame.
   let layouts: { all: Layout; league: Layout } | null = null;
   let pinned = false;
   let pinTop = 0;
+  let slotLeft = 0;
+  let slotTop = 0;
   let canvasSize = 0;
   let pixelRatio = 0;
   let maxLength = 1;
@@ -126,14 +130,19 @@ export function createHeroEngine(elements: {
   function measure() {
     const slot = (name: string) => {
       const element = stage.querySelector<HTMLElement>(`[data-ball-slot="${name}"]`);
-      return element
-        ? layoutIn({
-            left: element.offsetLeft,
-            top: element.offsetTop,
-            width: element.offsetWidth,
-            height: element.offsetHeight,
-          })
-        : null;
+      if (!element) return null;
+      const {
+        offsetLeft: left,
+        offsetTop: top,
+        offsetWidth: width,
+        offsetHeight: height,
+      } = element;
+      // The ball lives inside the opening slot. The cards use stage coordinates.
+      if (name === "all") {
+        slotLeft = left;
+        slotTop = top;
+      }
+      return layoutIn({ left, top, width, height });
     };
     const all = slot("all");
     if (!all || !stage.offsetWidth) return;
@@ -158,7 +167,7 @@ export function createHeroEngine(elements: {
       nfl: scope.querySelector('[data-hero-chapter="nfl"]'),
       college: scope.querySelector('[data-hero-chapter="college"]'),
     };
-    interact();
+    wake();
   }
 
   function update(dt: number, snap: boolean) {
@@ -229,13 +238,13 @@ export function createHeroEngine(elements: {
 
     const shown = football ? 1 : 0;
     reveal += (shown - reveal) * (snap ? 1 : damp(3, dt));
-    const out = cards && (football || stage.dataset.fallback !== undefined) ? 1 : 0;
+    const out = cards ? 1 : 0;
     burst += (out - burst) * (snap ? 1 : damp(2.6, dt));
 
     // Between its two places the ball swells toward the viewer, as if tossed.
     const toss = Math.sin(Math.PI * glide);
     const half = canvasSize / 2;
-    ball.style.transform = `translate3d(${(place.x - half).toFixed(2)}px,${(place.y - half - toss * place.length * 0.06).toFixed(2)}px,0)`;
+    ball.style.transform = `translate3d(${(place.x - slotLeft - half).toFixed(2)}px,${(place.y - slotTop - half - toss * place.length * 0.06).toFixed(2)}px,0)`;
     ball.style.setProperty("--ball-scale", (place.length / maxLength).toFixed(4));
     if (football) {
       pose.spin = spin - (1 - reveal) * 5;
@@ -314,23 +323,15 @@ export function createHeroEngine(elements: {
       last = 0;
       return;
     }
+    if (start) {
+      start();
+      start = undefined;
+    }
     const snap = reducedQuery.matches;
     // A window dragged to another screen changes density without changing size.
     if ((window.devicePixelRatio || 1) !== pixelRatio) measure();
-    const idle =
-      !snap &&
-      !paused &&
-      last > 0 &&
-      now > activeUntil &&
-      (!football || reveal > 0.99) &&
-      Math.abs(flick) < 0.1 &&
-      Math.abs(tumbleTo - tumble) < 0.01;
-    if (!budget.due(now, idle)) {
-      wake();
-      return;
-    }
     const elapsed = last ? now - last : 0;
-    if (football && budget.sample(snap || paused ? 0 : elapsed, idle, pixelRatio)) {
+    if (football && budget.sample(snap || paused ? 0 : elapsed, pixelRatio)) {
       football.resize(canvasSize, budget.ratio(pixelRatio));
     }
     last = now;
@@ -345,21 +346,17 @@ export function createHeroEngine(elements: {
   function wake() {
     if (!frame && !disposed) frame = requestAnimationFrame(tick);
   }
-  function interact() {
-    activeUntil = performance.now() + 500;
-    wake();
-  }
 
   const onPointer = (event: PointerEvent) => {
     pointer.on = event.pointerType === "mouse";
     pointer.x = event.clientX;
     pointer.y = event.clientY;
     if (paused || reducedQuery.matches) pointer.lastX = pointer.x;
-    else interact();
+    else wake();
   };
   const onLeave = () => {
     pointer.on = false;
-    if (!paused && !reducedQuery.matches) interact();
+    if (!paused && !reducedQuery.matches) wake();
   };
   // Holding the pointer over a card stops the ring so the card can be read and followed.
   const onOver = (event: PointerEvent) => {
@@ -384,7 +381,7 @@ export function createHeroEngine(elements: {
     { rootMargin: "80px" },
   );
   watch.observe(stage);
-  window.addEventListener("scroll", interact, { passive: true });
+  window.addEventListener("scroll", wake, { passive: true });
   window.addEventListener("pointermove", onPointer, { passive: true });
   document.addEventListener("pointerleave", onLeave);
   document.addEventListener("visibilitychange", wake);
@@ -401,7 +398,7 @@ export function createHeroEngine(elements: {
         next.setDark(darkQuery.matches);
         if (canvasSize) next.resize(canvasSize, budget.ratio(pixelRatio));
       }
-      interact();
+      wake();
     },
     setCards(next) {
       cards = next;
@@ -412,14 +409,14 @@ export function createHeroEngine(elements: {
     },
     setPaused(next) {
       paused = next;
-      interact();
+      wake();
     },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
       resize.disconnect();
       watch.disconnect();
-      window.removeEventListener("scroll", interact);
+      window.removeEventListener("scroll", wake);
       window.removeEventListener("pointermove", onPointer);
       document.removeEventListener("pointerleave", onLeave);
       document.removeEventListener("visibilitychange", wake);

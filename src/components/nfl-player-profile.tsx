@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 import { formatCount, formatStat } from "@/lib/format";
 import { contextMetrics } from "@/lib/football/position-metrics";
-import { SPIDER_GROUPS, spiderAxes, type SpiderPeers } from "@/lib/football/spider";
+import { SPIDER_GROUPS, type playerRanks } from "@/lib/football/spider";
 import { Panel } from "@/components/nfl/panel";
 import { SwitchPanel } from "@/components/nfl/switch-panel";
 import { BoxScoreNotice, SeasonFallbackNotice } from "@/components/nfl/notice";
@@ -95,7 +95,7 @@ export function NflPlayerProfile({
   teams: NflTeam[];
   asOfDate?: string;
   /** Same-position distributions for the selected season; absent when unranked. */
-  peers?: SpiderPeers | null;
+  peers?: ReturnType<typeof playerRanks>;
   /** The club's chart color per theme; the clamped team color without it. */
   chart?: ThemeColor | null;
 }) {
@@ -108,7 +108,7 @@ export function NflPlayerProfile({
   const key = keyStats(p.position);
   // A season with no ranked peers (one filled from a career record alone) has
   // values and nobody to rank them against: no percentile profile.
-  const spider = peers?.players ? spiderAxes(p.summaryMetrics ?? [], peers) : [];
+  const spider = peers?.axes ?? [];
   const showSpider = spider.some((axis) => axis.display !== "—");
   const advanced = advancedMetrics(profile.metrics, p.position);
   const entry = contextMetrics(profile.metrics);

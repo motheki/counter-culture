@@ -1,3 +1,4 @@
+import { highlights } from "@/components/college/highlights";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { getCfbBracket } from "@/components/college/playoff-source";
 import {
@@ -30,25 +31,31 @@ export const loader = defineHandler(async (c) => {
   // A failed section is "unavailable", never shown as an empty week or season.
   const failed = { scoreboard: false, leaders: false };
   try {
+    const current = getCfbScoreboard({ season, subdivision: "fbs" }).catch(() => {
+      failed.scoreboard = true;
+      return null;
+    });
     [overview, scoreboard, leaders, bracket] = await Promise.all([
       getCfbOverview(season),
-      getCfbScoreboard({ season, subdivision: "fbs" }).catch(() => {
-        failed.scoreboard = true;
-        return null;
-      }),
+      current,
       getCfbLeaders(season).catch(() => {
         failed.leaders = true;
         return null;
       }),
-      // The bracket is an addition: without it the page still shows its season.
       getCfbWeeks(season)
-        .then((schedule) => schedule && getCfbBracket(schedule, "fbs"))
+        .then((schedule) => schedule && getCfbBracket(schedule, "fbs", current))
         .catch(() => null),
     ]);
     if (!overview) seasons = await getCfbSeasons();
   } catch {
     return unavailable(c);
   }
-  return { season, overview, scoreboard, leaders, bracket, seasons, failed };
+  return {
+    season,
+    data: overview && highlights(overview, scoreboard, leaders),
+    bracket,
+    seasons,
+    failed,
+  };
 });
 export type Props = InferProps<typeof loader>;

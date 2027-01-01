@@ -3,7 +3,7 @@ import { NflError, publicSources, validateNflSeason } from "./nflread";
 import { footballId, footballTeamId } from "./football/ids";
 import { normalizePlayerSearch } from "./football/queries";
 import { normalizeGamePlays } from "./football/plays";
-import { isGamePlaysPage } from "./nfl-contracts";
+import { isGamePlaysPage, isPlayerSearchResult } from "./nfl-contracts";
 import {
   CATALOG_TAG,
   CROSS_SEASON_TAG,
@@ -160,6 +160,22 @@ const search = cached(
     const result = await store.searchPlayers(input);
     return requireFootballResult(result.total > 0 ? result : null);
   },
+  (input) =>
+    input.season === currentFootballSeason() &&
+    !input.query &&
+    !input.position &&
+    !input.team &&
+    input.limit === 25 &&
+    input.offset === 0
+      ? {
+          key: `nfl:players:${input.season}`,
+          accepts: (value) =>
+            isPlayerSearchResult(value) &&
+            value.players.length > 0 &&
+            value.players.length <= 25 &&
+            value.players.every((row) => row.season === input.season),
+        }
+      : undefined,
 );
 export async function searchPlayers(input: PlayerSearchInput): Promise<PlayerSearchResult> {
   const n = normalizePlayerSearch(input, Number((await getFootballToday()).slice(0, 4)));
@@ -218,9 +234,23 @@ const snapshot = cached(
   async () => requireFootballResult(await store.getSnapshot()),
   shareSnapshot("nfl:snapshot"),
 );
+// Keep just the last homepage's positions as hints to overlap a leader's
+// profile and percentile reads. The profile always determines the real group.
+const leaderPositions = new Map<string, string>();
+export function leaderPosition(id: string, season: number) {
+  return leaderPositions.get(`${season}:${id}`);
+}
+
 /** Home-hub glance: latest week's results and top three of headline stats. */
 export async function getNflSnapshot() {
-  return missingAs(snapshot(), null);
+  const result = await missingAs(snapshot(), null);
+  if (result) {
+    leaderPositions.clear();
+    for (const category of result.leaders)
+      for (const row of category.rows)
+        leaderPositions.set(`${result.season}:${row.playerId}`, row.position);
+  }
+  return result;
 }
 
 /** The UTC date, shared for a minute so every part of a page reads the same day. */

@@ -176,7 +176,6 @@ describe("cards", () => {
     playerHref: (id) => `/nfl/players/${id}`,
     leadersHref: "/nfl/leaders",
     logo: (teamId) => (teamId ? `https://a.espncdn.com/i/teamlogos/nfl/500/${teamId}.png` : null),
-    headshots: new Map([["p1", "https://a.espncdn.com/i/headshots/nfl/players/full/1.png"]]),
   };
   test("each statistic gives its best player without a card yet, then a second, nobody twice", () => {
     const boards: LeaderInput = {
@@ -211,21 +210,17 @@ describe("cards", () => {
     expect(items[1]).toMatchObject({ stat: "Passing touchdowns", value: "28" });
     expect(items[2]).toMatchObject({ stat: "Passing yards", value: "3,000" });
   });
-  test("a player card shows a portrait when there is one, else the team's logo, else nothing", () => {
-    const [first, , third] = playerItems(input);
+  test("a player card uses the team logo when one is available", () => {
+    const [first, second] = playerItems(input);
     expect(first).toMatchObject({
       kind: "player",
       href: "/nfl/players/p1",
-      imageKind: "headshot",
+      image: expect.stringContaining("/teamlogos/nfl/500/t1.png"),
       detail: "QB · SYN",
       stat: "Passing yards",
       value: "4,000",
     });
-    expect(third).toMatchObject({ imageKind: "logo", stat: "Passing yards", value: "3,000" });
-    expect(playerItems(input)[1]).toMatchObject({ imageKind: "logo", image: null, value: "11.5" });
-    const [plain] = playerItems({ ...input, headshots: undefined });
-    expect(plain).toMatchObject({ imageKind: "logo" });
-    expect((plain as { image: string }).image).toContain("/teamlogos/nfl/500/t1.png");
+    expect(second).toMatchObject({ image: null, value: "11.5" });
   });
   test("a chart's bars are shares of its leader, named by surname", () => {
     const charts = chartItems(input);
@@ -291,7 +286,6 @@ describe("cards", () => {
       href: "/college/teams/61",
       name: "Synthetic U",
       image: null,
-      imageKind: "logo",
       detail: "12-1",
       stat: "AP Top 25",
       value: "No. 1",

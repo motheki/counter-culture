@@ -23,7 +23,6 @@ export type OrbitItem =
       href: string;
       name: string;
       image: string | null;
-      imageKind: "headshot" | "logo";
       /** Position and team for a player; a record for a team. */
       detail: string;
       stat: string;
@@ -68,8 +67,6 @@ export type LeaderInput = {
   playerHref(playerId: string): string;
   leadersHref: string;
   logo(teamId: string | null): string | null;
-  /** Portraits by player id, where one was found. */
-  headshots?: ReadonlyMap<string, string | null>;
 };
 
 /** "Amon-Ra St. Brown" is "St. Brown" on a chart's axis; a single name stays whole. */
@@ -98,15 +95,13 @@ export function playerItems(input: LeaderInput): OrbitItem[] {
       const row = category.rows.slice(0, PLAYER_DEPTH).find((each) => !used.has(each.playerId));
       if (!row) continue;
       used.add(row.playerId);
-      const headshot = input.headshots?.get(row.playerId) ?? null;
       items.push({
         kind: "player",
         key: `${input.league}:player:${row.playerId}`,
         league: input.league,
         href: input.playerHref(row.playerId),
         name: row.name,
-        image: headshot ?? input.logo(row.teamId),
-        imageKind: headshot ? "headshot" : "logo",
+        image: input.logo(row.teamId),
         detail: [row.position, row.team].filter(Boolean).join(" · "),
         stat: category.label,
         value: formatCfbStat(row.value, category.format),
@@ -202,7 +197,6 @@ export function teamItems(input: TeamInput): OrbitItem[] {
     href: team.href,
     name: team.name,
     image: team.image,
-    imageKind: "logo",
     detail: team.record ?? "",
     stat: input.stat,
     value: `No. ${team.rank}`,
